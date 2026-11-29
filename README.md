@@ -127,7 +127,7 @@ Switch modes with the tabs at the top of **Home**.
 - **Models.** The defaults are `gemini-3.8-live` (voice) and `gemini-3.8-flash` (screen analysis). Google retires models from time to time: choose another one on Home. A busy screen analysis model is retried and then replaced by a backup model, and the answer says so.
 - **Backup keys.** Press **+ Add backup key** under Gemini or Groq. Google counts Gemini limits per project, so keys from the same project share one quota.
 - **Long sessions.** A dropped Gemini Live connection is reconnected and the conversation resumed.
-- **Mixed mode context.** The CLI receives what the API answered. Gemini Live does not see CLI or screen analysis answers.
+- **Mixed mode context.** The CLI receives what the API answered. Gemini Live does not hear about CLI answers to spoken questions, and learns a screen analysis answer only with your next typed message.
 
 <br />
 
@@ -136,7 +136,7 @@ Switch modes with the tabs at the top of **Home**.
 - **Pause.** **Listen** in the top bar (or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd>) switches to **Paused**: no audio goes to transcription or to the AI until you resume. The audio devices stay open. Typing, **Analyze Screen** and paste keep working.
 - **Paste a screenshot.** Copy a region (on Windows <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd>), then press <kbd>Ctrl</kbd> + <kbd>V</kbd> in the session. A preview appears: <kbd>Enter</kbd> analyzes it, typed text is added as your question, **×** removes it.
 - **Choose the monitor.** With two or more monitors, a selector appears on Home and in the top bar. Switching does not restart audio.
-- **Refine an answer.** The follow-up buttons ask in your response language. In **API** mode (and in **Mixed** mode with typed input on the API) typed messages do not include screen analysis answers, so the buttons cannot refine those.
+- **Refine an answer.** The follow-up buttons ask in your response language. They work on the latest answer, including a screen analysis or a pasted screenshot: when typed input goes to the API, that answer is sent along with your next typed message.
 
 <br />
 
