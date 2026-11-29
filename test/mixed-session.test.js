@@ -14,6 +14,7 @@ const sent = [];
 const connections = [];
 const httpRequests = [];
 const httpConfigs = [];
+const httpContents = [];
 const cliCalls = [];
 const exhaustedKeys = new Set();
 // When set, connecting behaves like the real SDK without a network: error, close, and a promise that never settles
@@ -24,7 +25,8 @@ const cli = Object.fromEntries(
         name,
         (...args) => {
             cliCalls.push([name, ...args]);
-            return { success: true };
+            // A screen analysis comes back with its answer
+            return name === 'sendCliImage' ? { success: true, text: 'cli screen answer' } : { success: true };
         },
     ])
 );
@@ -61,9 +63,10 @@ Module._load = function (request, ...rest) {
                         },
                     };
                     this.models = {
-                        generateContentStream: async ({ model, config }) => {
+                        generateContentStream: async ({ model, contents, config }) => {
                             httpRequests.push([apiKey, model]);
                             httpConfigs.push(config);
+                            httpContents.push(contents);
                             if (exhaustedKeys.has(apiKey)) throw Object.assign(new Error('quota'), { status: 429 });
                             return (async function* () {
                                 yield { text: `answer with ${apiKey}` };
@@ -312,6 +315,101 @@ test('a network drop during a session ends with a message and does not block lat
     offline = false;
     assert.equal((await invoke('initialize-gemini', '', 'interview', 'en-US')).success, true);
     await invoke('close-session');
+});
+
+const voiceTurn = live => {
+    live.callbacks.onmessage({ serverContent: { inputTranscription: { text: 'a question' }, outputTranscription: { text: 'a spoken answer' } } });
+    live.callbacks.onmessage({ serverContent: { turnComplete: true } });
+};
+
+test('a typed follow-up tells Gemini Live what was answered about the screen, once', async () => {
+    await invoke('initialize-gemini', '', 'interview', 'en-US');
+    const live = connections.at(-1);
+
+    await invoke('send-image-content', { data: image, prompt: 'what is this' });
+    await invoke('send-text-message', 'Shorter');
+    assert.match(live.inputs.at(-1).text, /answer with [\s\S]*My message: Shorter$/);
+    await invoke('send-text-message', 'Shorter still');
+    assert.equal(live.inputs.at(-1).text, 'Shorter still');
+
+    // A spoken question answered afterwards is now the previous answer
+    await invoke('send-image-content', { data: image, prompt: 'what is this' });
+    voiceTurn(live);
+    await invoke('send-text-message', 'Shorter');
+    assert.equal(live.inputs.at(-1).text, 'Shorter');
+
+    // A screen answer does not travel into the next session
+    await invoke('send-image-content', { data: image, prompt: 'what is this' });
+    await invoke('close-session');
+    await invoke('initialize-gemini', '', 'interview', 'en-US');
+    await invoke('send-text-message', 'Shorter');
+    assert.equal(connections.at(-1).inputs.at(-1).text, 'Shorter');
+    await invoke('close-session');
+});
+
+test('typed questions on the API know the screen answer whichever provider read the screen', async () => {
+    storage.updatePreference('mixedRoutes', { voice: 'byok', screen: 'cli', text: 'byok' });
+    assert.equal((await invoke('initialize-mixed', {})).success, true);
+    await invoke('send-image-content', { data: image, prompt: 'what is this' });
+    await invoke('send-text-message', 'Shorter');
+    assert.match(connections.at(-1).inputs.at(-1).text, /cli screen answer/);
+    await invoke('close-session');
+
+    // Without a Live connection the answer goes into the request as an earlier turn
+    storage.updatePreference('mixedRoutes', { voice: 'cli', screen: 'byok', text: 'byok' });
+    assert.equal((await invoke('initialize-mixed', {})).success, true);
+    const screen = await invoke('send-image-content', { data: image, prompt: 'what is this' });
+    // A request that fails does not use up the screen answer
+    exhaustedKeys.add('main-key').add('spare-key');
+    assert.equal((await invoke('send-text-message', 'Shorter')).success, false);
+    exhaustedKeys.clear();
+    await invoke('send-text-message', 'Shorter');
+    assert.deepEqual(
+        httpContents.at(-1).map(turn => [turn.role, turn.parts[0].text]),
+        [
+            ['user', 'Analyze the screenshot I sent.'],
+            ['model', screen.text],
+            ['user', 'Shorter'],
+        ]
+    );
+    // From then on the saved conversation carries on without repeating it
+    await invoke('send-text-message', 'Again');
+    assert.deepEqual(
+        httpContents.at(-1).map(turn => turn.parts[0].text),
+        ['Shorter', screen.text, 'Again']
+    );
+    await invoke('close-session');
+});
+
+test('Groq receives the screen answer with the typed follow-up', async t => {
+    const bodies = [];
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+        bodies.push(JSON.parse(options.body));
+        const event = `data: ${JSON.stringify({ choices: [{ delta: { content: 'groq answer' } }] })}
+
+`;
+        return new Response(event, { status: 200 });
+    });
+    storage.setGroqApiKey('groq-key');
+    storage.updatePreference('mixedRoutes', { voice: 'cli', screen: 'byok', text: 'byok' });
+    assert.equal((await invoke('initialize-mixed', {})).success, true);
+
+    await invoke('send-image-content', { data: image, prompt: 'what is this' });
+    await invoke('send-text-message', 'Shorter');
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.deepEqual(
+        bodies
+            .at(-1)
+            .messages.slice(1)
+            .map(message => [message.role, message.content]),
+        [
+            ['user', 'Analyze the screenshot I sent.'],
+            ['assistant', 'groq answer'],
+            ['user', 'Shorter'],
+        ]
+    );
+    await invoke('close-session');
+    storage.setGroqApiKey('');
 });
 
 test('a mixed session that needs a key refuses to start without one', async () => {

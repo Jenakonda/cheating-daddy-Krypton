@@ -10,6 +10,7 @@ const { isKeyError, createKeyRing } = require('./api-keys');
 const { normalizeMixedRoutes, resolveProvider, getMixedRequirements } = require('./routing');
 const { loadContextFolder } = require('./context-folder');
 const { createLineSplitter } = require('./sse');
+const { SCREEN_QUESTION, createScreenMemory, withScreenContext } = require('./screen-followup');
 const {
     DEFAULT_GEMINI_MODEL,
     DEFAULT_GEMINI_LIVE_MODEL,
@@ -42,6 +43,7 @@ let mixedRoutes = null;
 let audioCapturePaused = false;
 
 const keyRing = createKeyRing();
+const screenMemory = createScreenMemory();
 let streamCounter = 0;
 
 /** The provider that serves 'voice', 'screen' or 'text' requests right now. */
@@ -138,6 +140,7 @@ function initializeNewSession(profile = null, customPrompt = null) {
     conversationHistory = [];
     screenAnalysisHistory = [];
     groqConversationHistory = [];
+    screenMemory.forget();
     currentProfile = profile;
     currentCustomPrompt = customPrompt;
     console.log('New conversation session started:', currentSessionId, 'profile:', profile);
@@ -164,6 +167,7 @@ function saveConversationTurn(transcription, aiResponse) {
     };
 
     conversationHistory.push(conversationTurn);
+    screenMemory.forget();
     console.log('Saved conversation turn:', conversationTurn);
 
     // Send to renderer to save in IndexedDB
@@ -292,6 +296,12 @@ function getGroqReasoningOptions(model, disableThinking) {
     }
 
     return {};
+}
+
+function addScreenTurnToGroq(screenAnswer) {
+    if (screenAnswer) {
+        groqConversationHistory.push({ role: 'user', content: SCREEN_QUESTION }, { role: 'assistant', content: screenAnswer });
+    }
 }
 
 async function sendToGroq(transcription) {
@@ -1093,17 +1103,23 @@ async function sendImageToGeminiHttp(base64Data, prompt) {
 }
 
 /** A typed question answered over HTTP, for a mixed session without a Live connection. */
-async function sendTextToGeminiHttp(text) {
+async function sendTextToGeminiHttp(text, screenAnswer = '') {
     const contents = conversationHistory.slice(-10).flatMap(turn => [
         { role: 'user', parts: [{ text: turn.transcription }] },
         { role: 'model', parts: [{ text: turn.ai_response }] },
     ]);
+    if (screenAnswer) {
+        contents.push({ role: 'user', parts: [{ text: SCREEN_QUESTION }] }, { role: 'model', parts: [{ text: screenAnswer }] });
+    }
     contents.push({ role: 'user', parts: [{ text }] });
 
     const result = await streamGeminiHttp({ contents });
     if (result.success && result.text) {
         saveConversationTurn(text, result.text);
         shareWithCli(text, result.text);
+    } else if (screenAnswer) {
+        // Nothing was answered: a second try needs the screen answer too
+        screenMemory.remember(screenAnswer);
     }
     return result;
 }
@@ -1443,12 +1459,15 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
                 return result;
             }
 
+            let result;
             if (providerFor('screen') === 'cli') {
-                const result = await getCliAi().sendCliImage(data, prompt);
-                return result;
+                result = await getCliAi().sendCliImage(data, prompt);
+            } else {
+                result = hasGroqKey() ? await sendImageToGroq(data, prompt) : await sendImageToGeminiHttp(data, prompt);
             }
-
-            const result = hasGroqKey() ? await sendImageToGroq(data, prompt) : await sendImageToGeminiHttp(data, prompt);
+            if (result.success && providerFor('text') === 'byok') {
+                screenMemory.remember(result.text);
+            }
             return result;
         } catch (error) {
             console.error('Error sending image:', error);
@@ -1483,11 +1502,13 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
 
         // Mixed mode with voice on the CLI has no Live connection to type into
         if (currentProviderMode === 'mixed' && !geminiSessionRef.current && mixedRoutes.voice === 'cli') {
+            const screenAnswer = screenMemory.take();
             if (hasGroqKey()) {
+                addScreenTurnToGroq(screenAnswer);
                 sendToGroq(text.trim());
                 return { success: true };
             }
-            return sendTextToGeminiHttp(text.trim());
+            return sendTextToGeminiHttp(text.trim(), screenAnswer);
         }
 
         if (!geminiSessionRef.current) return { success: false, error: 'No active Gemini session' };
@@ -1495,12 +1516,14 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
         try {
             console.log('Sending text message:', text);
 
+            const screenAnswer = screenMemory.take();
             if (hasGroqKey()) {
                 groqRequestStartedForTurn = true;
+                addScreenTurnToGroq(screenAnswer);
                 sendToGroq(text.trim());
             }
 
-            await geminiSessionRef.current.sendRealtimeInput({ text: text.trim() });
+            await geminiSessionRef.current.sendRealtimeInput({ text: withScreenContext(text.trim(), screenAnswer) });
             return { success: true };
         } catch (error) {
             console.error('Error sending text:', error);
@@ -1538,6 +1561,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
     ipcMain.handle('close-session', async event => {
         try {
             audioCapturePaused = false;
+            screenMemory.forget();
             stopMacOSAudioCapture();
 
             if (currentProviderMode === 'local') {
