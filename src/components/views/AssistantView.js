@@ -107,10 +107,12 @@ export class AssistantView extends LitElement {
         }
 
         .response-container pre {
+            position: relative;
             background: var(--bg-surface);
             border: 1px solid var(--border);
             border-radius: var(--radius-md);
             padding: var(--space-md);
+            padding-top: 28px;
             overflow-x: auto;
             margin: 0.8em 0;
         }
@@ -118,6 +120,45 @@ export class AssistantView extends LitElement {
         .response-container pre code {
             background: none;
             padding: 0;
+        }
+
+        .response-container .code-copy-btn {
+            position: absolute;
+            top: 6px;
+            right: 8px;
+            padding: 2px 8px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--bg-elevated);
+            color: var(--text-secondary);
+            font-family: var(--font-mono);
+            font-size: 11px;
+            line-height: 1.4;
+            cursor: pointer;
+            user-select: none;
+            opacity: 0.72;
+            transition:
+                opacity var(--transition),
+                border-color var(--transition),
+                color var(--transition),
+                background var(--transition);
+        }
+
+        .response-container pre:hover .code-copy-btn,
+        .response-container .code-copy-btn:focus-visible,
+        .response-container .code-copy-btn.copied {
+            opacity: 1;
+        }
+
+        .response-container .code-copy-btn:hover {
+            border-color: var(--accent);
+            color: var(--text-primary);
+            background: var(--bg-hover);
+        }
+
+        .response-container .code-copy-btn.copied {
+            border-color: rgba(74, 222, 128, 0.5);
+            color: var(--success);
         }
 
         .response-container a {
@@ -348,6 +389,101 @@ export class AssistantView extends LitElement {
             text-align: center;
         }
 
+        /* ── Quick follow-ups & pending clipboard image ── */
+
+        .quick-followups {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            flex-shrink: 0;
+            gap: 6px;
+            padding: 6px var(--space-md);
+            border-top: 1px solid var(--border);
+            background: var(--bg-app);
+        }
+
+        .followup-btn {
+            padding: 3px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--bg-surface);
+            color: var(--text-secondary);
+            font-size: var(--font-size-xs);
+            cursor: pointer;
+            transition:
+                border-color var(--transition),
+                color var(--transition),
+                background var(--transition);
+        }
+
+        .followup-btn:hover:not(:disabled) {
+            border-color: var(--accent);
+            color: var(--text-primary);
+            background: var(--bg-hover);
+        }
+
+        .followup-btn:disabled {
+            opacity: 0.45;
+            cursor: default;
+        }
+
+        .pending-image-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+            gap: var(--space-sm);
+            padding: 6px var(--space-md);
+            border-top: 1px solid var(--border);
+            background: var(--bg-surface);
+        }
+
+        .pending-image-info {
+            display: flex;
+            align-items: center;
+            gap: var(--space-sm);
+            min-width: 0;
+        }
+
+        .pending-image-thumb {
+            width: 48px;
+            height: 30px;
+            object-fit: cover;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-strong);
+            flex-shrink: 0;
+        }
+
+        .pending-image-meta {
+            font-size: var(--font-size-xs);
+            font-family: var(--font-mono);
+            color: var(--text-secondary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .pending-image-clear {
+            border: 1px solid var(--border);
+            background: var(--bg-elevated);
+            color: var(--text-secondary);
+            border-radius: 999px;
+            width: 22px;
+            height: 22px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            font-size: 13px;
+            line-height: 1;
+        }
+
+        .pending-image-clear:hover {
+            border-color: var(--danger);
+            color: var(--danger);
+        }
+
         /* ── Bottom input bar ── */
 
         .input-bar {
@@ -466,6 +602,7 @@ export class AssistantView extends LitElement {
         _showTranscript: { state: true },
         _copied: { state: true },
         _presetNames: { state: true },
+        _pendingImage: { state: true },
     };
 
     constructor() {
@@ -481,6 +618,7 @@ export class AssistantView extends LitElement {
         this._copied = false;
         this._copiedTimer = null;
         this._presetNames = null;
+        this._pendingImage = null;
         this._boundPresetsChanged = () => this._loadPresetNames();
         this._scrollTarget = null;
         this._scrollResetTimer = null;
@@ -515,10 +653,25 @@ export class AssistantView extends LitElement {
                 this._scrollResponseBy(1);
             }
         };
+        this._handleWindowPaste = e => {
+            const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+            const textInput = this.shadowRoot?.querySelector('#textInput');
+            if (textInput && path.includes(textInput)) {
+                return;
+            }
+            const firstTarget = path[0] || e.target;
+            if (firstTarget && (firstTarget.tagName === 'INPUT' || firstTarget.tagName === 'TEXTAREA') && !this.contains(firstTarget)) {
+                return;
+            }
+            this._handlePasteEvent(e);
+        };
     }
 
     _getDefaultScrollKeybinds() {
         const isMac = Boolean(window.cheatingDaddy?.isMacOS || navigator.platform.includes('Mac'));
+        if (window.cheatingDaddy?.keybinds?.getDefaultKeybinds) {
+            return window.cheatingDaddy.keybinds.getDefaultKeybinds(isMac);
+        }
         return {
             nextStep: isMac ? 'Cmd+Enter' : 'Ctrl+Enter',
             scrollUp: isMac ? 'Cmd+Shift+Up' : 'Ctrl+Shift+Up',
@@ -539,91 +692,10 @@ export class AssistantView extends LitElement {
     }
 
     _matchesKeybind(e, accelerator) {
-        if (!accelerator || typeof accelerator !== 'string') {
-            return false;
+        if (window.cheatingDaddy?.keybinds?.keyEventMatchesAccelerator) {
+            return window.cheatingDaddy.keybinds.keyEventMatchesAccelerator(e, accelerator);
         }
-        const parts = accelerator
-            .split('+')
-            .map(part => part.trim())
-            .filter(Boolean);
-        if (parts.length === 0) {
-            return false;
-        }
-
-        const isMac = Boolean(window.cheatingDaddy?.isMacOS || navigator.platform.includes('Mac'));
-        let wantCtrl = false;
-        let wantMeta = false;
-        let wantAlt = false;
-        let wantShift = false;
-        let expectedKey = '';
-
-        for (const rawPart of parts) {
-            const part = rawPart.toLowerCase();
-            if (part === 'ctrl' || part === 'control') {
-                wantCtrl = true;
-            } else if (part === 'cmd' || part === 'command' || part === 'meta' || part === 'super') {
-                wantMeta = true;
-            } else if (part === 'commandorcontrol' || part === 'cmdorctrl') {
-                if (isMac) wantMeta = true;
-                else wantCtrl = true;
-            } else if (part === 'alt' || part === 'option') {
-                wantAlt = true;
-            } else if (part === 'shift') {
-                wantShift = true;
-            } else {
-                expectedKey = rawPart;
-            }
-        }
-
-        if (e.ctrlKey !== wantCtrl || e.metaKey !== wantMeta || e.altKey !== wantAlt || e.shiftKey !== wantShift) {
-            return false;
-        }
-
-        let actualKey = e.key || '';
-        switch (e.code) {
-            case 'ArrowUp':
-                actualKey = 'Up';
-                break;
-            case 'ArrowDown':
-                actualKey = 'Down';
-                break;
-            case 'ArrowLeft':
-                actualKey = 'Left';
-                break;
-            case 'ArrowRight':
-                actualKey = 'Right';
-                break;
-            case 'PageUp':
-                actualKey = 'PageUp';
-                break;
-            case 'PageDown':
-                actualKey = 'PageDown';
-                break;
-            case 'BracketLeft':
-                actualKey = '[';
-                break;
-            case 'BracketRight':
-                actualKey = ']';
-                break;
-            case 'Backslash':
-                actualKey = '\\';
-                break;
-            case 'Space':
-                actualKey = 'Space';
-                break;
-            case 'Enter':
-                actualKey = 'Enter';
-                break;
-            default: {
-                const keyMatch = /^Key([A-Z])$/.exec(e.code || '');
-                const digitMatch = /^Digit([0-9])$/.exec(e.code || '');
-                if (keyMatch) actualKey = keyMatch[1];
-                else if (digitMatch) actualKey = digitMatch[1];
-                break;
-            }
-        }
-
-        return actualKey.toLowerCase() === expectedKey.toLowerCase();
+        return false;
     }
 
     getProfileNames() {
@@ -795,6 +867,7 @@ export class AssistantView extends LitElement {
         this._loadPresetNames();
         window.addEventListener('presets-changed', this._boundPresetsChanged);
         window.addEventListener('keydown', this._handleWindowKeydown);
+        window.addEventListener('paste', this._handleWindowPaste);
 
         if (window.require) {
             const { ipcRenderer } = window.require('electron');
@@ -816,8 +889,10 @@ export class AssistantView extends LitElement {
         this._stopWaveformAnimation();
         this._clearScrollTarget();
         clearTimeout(this._copiedTimer);
+        this._pendingImage = null;
         window.removeEventListener('presets-changed', this._boundPresetsChanged);
         window.removeEventListener('keydown', this._handleWindowKeydown);
+        window.removeEventListener('paste', this._handleWindowPaste);
 
         if (window.require) {
             const { ipcRenderer } = window.require('electron');
@@ -828,16 +903,112 @@ export class AssistantView extends LitElement {
         }
     }
 
+    _readImageBlobToJpeg(blob) {
+        return new Promise((resolve, reject) => {
+            const objectUrl = URL.createObjectURL(blob);
+            const img = new Image();
+            img.onload = () => {
+                URL.revokeObjectURL(objectUrl);
+                const maxWidth = 1280;
+                const scale = img.naturalWidth > maxWidth ? maxWidth / img.naturalWidth : 1;
+                const width = Math.max(1, Math.round(img.naturalWidth * scale));
+                const height = Math.max(1, Math.round(img.naturalHeight * scale));
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.75);
+                const base64 = dataUrl.split(',')[1] || '';
+                const sizeKb = Math.max(1, Math.round((base64.length * 3) / 4 / 1024));
+                resolve({ dataUrl, base64, width, height, sizeKb });
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(objectUrl);
+                reject(new Error('Could not decode pasted image'));
+            };
+            img.src = objectUrl;
+        });
+    }
+
+    async _handlePasteEvent(e) {
+        const items = Array.from(e.clipboardData?.items || []);
+        const imageItem = items.find(item => item.type && item.type.startsWith('image/'));
+        if (imageItem) {
+            e.preventDefault();
+            e.stopPropagation();
+            const blob = imageItem.getAsFile();
+            if (!blob) return;
+            try {
+                this._pendingImage = await this._readImageBlobToJpeg(blob);
+                await this._focusTextInput();
+            } catch (err) {
+                console.warn('Paste image conversion failed:', err);
+            }
+            return;
+        }
+
+        const plainText = e.clipboardData?.getData('text/plain') || '';
+        if (!plainText && window.cheatingDaddy?.readClipboardImage) {
+            const nativeImg = window.cheatingDaddy.readClipboardImage();
+            if (nativeImg) {
+                e.preventDefault();
+                e.stopPropagation();
+                this._pendingImage = nativeImg;
+                await this._focusTextInput();
+            }
+        }
+    }
+
+    /** After a paste, Enter should send the picture wherever the focus was before. */
+    async _focusTextInput() {
+        this.requestUpdate();
+        await this.updateComplete;
+        this.shadowRoot?.querySelector('#textInput')?.focus();
+    }
+
+    async _sendQuickFollowup(actionId) {
+        if (this.responses.length === 0) return;
+        try {
+            const prefs = await window.cheatingDaddy?.storage?.getPreferences?.();
+            const prompt = window.cheatingDaddy?.quickFollowups?.buildPrompt?.(actionId, prefs?.responseLanguage || 'auto');
+            if (prompt) {
+                await this.onSendText(prompt);
+            }
+        } catch (err) {
+            console.warn('Quick follow-up failed:', err);
+        }
+    }
+
     async handleSendText() {
         const textInput = this.shadowRoot.querySelector('#textInput');
-        if (textInput && textInput.value.trim()) {
-            const message = textInput.value.trim();
+        const message = textInput ? textInput.value.trim() : '';
+
+        if (this._pendingImage) {
+            const image = this._pendingImage;
+            this._pendingImage = null;
+            if (textInput) textInput.value = '';
+            this.isAnalyzing = true;
+            this._responseCountWhenStarted = this.responses.length;
+            this.requestUpdate();
+            const res = await window.cheatingDaddy?.sendImageMessage?.(image.base64, message);
+            if (!res?.success) {
+                this.isAnalyzing = false;
+            }
+            return;
+        }
+
+        if (message) {
             textInput.value = '';
             await this.onSendText(message);
         }
     }
 
     handleTextKeydown(e) {
+        if (e.key === 'Escape' && this._pendingImage) {
+            e.preventDefault();
+            this._pendingImage = null;
+            return;
+        }
         if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
             e.preventDefault();
             this.handleSendText();
@@ -1036,12 +1207,40 @@ export class AssistantView extends LitElement {
         }
     }
 
+    _attachCodeBlockCopyButtons(container) {
+        for (const pre of container.querySelectorAll('pre')) {
+            if (pre.querySelector('.code-copy-btn')) continue;
+            const codeEl = pre.querySelector('code');
+            const rawCode = codeEl ? codeEl.textContent : pre.textContent;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'code-copy-btn';
+            btn.textContent = 'Copy';
+            btn.title = 'Copy code block';
+            let resetTimer = null;
+            btn.addEventListener('click', event => {
+                event.stopPropagation();
+                const text = codeEl ? codeEl.textContent : rawCode;
+                if (!cheatingDaddy.copyText(text)) return;
+                btn.textContent = 'Copied';
+                btn.classList.add('copied');
+                clearTimeout(resetTimer);
+                resetTimer = setTimeout(() => {
+                    btn.textContent = 'Copy';
+                    btn.classList.remove('copied');
+                }, 1500);
+            });
+            pre.appendChild(btn);
+        }
+    }
+
     updateResponseContent() {
         const container = this.shadowRoot.querySelector('#responseContainer');
         if (container) {
             const currentResponse = this.getCurrentResponse();
             const renderedResponse = this.renderMarkdown(currentResponse);
             container.innerHTML = renderedResponse;
+            this._attachCodeBlockCopyButtons(container);
             if (this.shouldAnimateResponse) {
                 this.dispatchEvent(new CustomEvent('response-animation-complete', { bubbles: true, composed: true }));
             }
@@ -1096,6 +1295,25 @@ export class AssistantView extends LitElement {
             <div class="response-container" id="responseContainer" @wheel=${this._clearScrollTarget} @pointerdown=${this._clearScrollTarget}></div>
 
             ${this._showTranscript ? this._renderTranscriptPanel() : ''}
+            ${
+                this.responses.length > 0 && window.cheatingDaddy?.quickFollowups?.actions?.length
+                    ? html`
+                          <div class="quick-followups">
+                              ${window.cheatingDaddy.quickFollowups.actions.map(
+                                  action =>
+                                      html`<button
+                                          type="button"
+                                          class="followup-btn"
+                                          @click=${() => this._sendQuickFollowup(action.id)}
+                                          title=${action.instruction}
+                                      >
+                                          ${action.label}
+                                      </button>`
+                              )}
+                          </div>
+                      `
+                    : ''
+            }
 
             <div class="response-nav">
                 <div class="nav-side">
@@ -1147,9 +1365,41 @@ export class AssistantView extends LitElement {
                 </div>
             </div>
 
+            ${
+                this._pendingImage
+                    ? html`
+                          <div class="pending-image-bar">
+                              <div class="pending-image-info">
+                                  <img class="pending-image-thumb" .src=${this._pendingImage.dataUrl} alt="Pasted screenshot" />
+                                  <span class="pending-image-meta"
+                                      >Pasted screenshot · ${this._pendingImage.width}x${this._pendingImage.height} (~${this._pendingImage.sizeKb}
+                                      KB)</span
+                                  >
+                              </div>
+                              <button
+                                  type="button"
+                                  class="pending-image-clear"
+                                  title="Remove pasted screenshot"
+                                  @click=${() => {
+                                      this._pendingImage = null;
+                                  }}
+                              >
+                                  ×
+                              </button>
+                          </div>
+                      `
+                    : ''
+            }
+
             <div class="input-bar">
                 <div class="input-bar-inner">
-                    <input type="text" id="textInput" placeholder="Type a message..." @keydown=${this.handleTextKeydown} />
+                    <input
+                        type="text"
+                        id="textInput"
+                        placeholder=${this._pendingImage ? 'Ask about this screenshot (or press Enter)...' : 'Type a message...'}
+                        @keydown=${this.handleTextKeydown}
+                        @paste=${this._handlePasteEvent}
+                    />
                 </div>
                 <button
                     class="analyze-btn ${this.isAnalyzing ? 'analyzing' : ''}"

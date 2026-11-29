@@ -451,6 +451,80 @@ export class CheatingDaddyApp extends LitElement {
             background: rgba(139, 156, 255, 0.25);
         }
 
+        .mute-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--bg-elevated);
+            color: var(--text-secondary);
+            font-size: var(--font-size-xs);
+            font-family: var(--font-mono);
+            cursor: pointer;
+            transition:
+                border-color var(--transition),
+                color var(--transition),
+                background var(--transition);
+        }
+
+        .mute-pill:hover {
+            border-color: var(--accent);
+            color: var(--text-primary);
+            background: var(--bg-hover);
+        }
+
+        .mute-pill.paused {
+            border-color: rgba(229, 179, 74, 0.6);
+            background: rgba(229, 179, 74, 0.14);
+            color: var(--warning);
+        }
+
+        .vu-bars {
+            display: inline-flex;
+            align-items: flex-end;
+            gap: 2px;
+            height: 11px;
+        }
+
+        .vu-bar {
+            width: 2px;
+            border-radius: 1px;
+            background: var(--text-muted);
+            transition:
+                height 90ms ease,
+                background 90ms ease;
+        }
+
+        .vu-bar.active {
+            background: var(--success);
+        }
+
+        .mute-pill.paused .vu-bar {
+            background: var(--warning);
+            opacity: 0.45;
+        }
+
+        .display-pill {
+            background: var(--bg-elevated);
+            color: var(--text-secondary);
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 2px 8px;
+            font-size: var(--font-size-xs);
+            font-family: var(--font-mono);
+            max-width: 140px;
+            cursor: pointer;
+            outline: none;
+        }
+
+        .display-pill:hover,
+        .display-pill:focus {
+            border-color: var(--accent);
+            color: var(--text-primary);
+        }
+
         /* Content inner */
         .content-inner {
             flex: 1;
@@ -521,6 +595,10 @@ export class CheatingDaddyApp extends LitElement {
         _activeCliProvider: { state: true },
         _cliAvailableProviders: { state: true },
         _bufferedCandidateCount: { state: true },
+        _audioPaused: { state: true },
+        _audioLevel: { state: true },
+        _displays: { state: true },
+        _selectedDisplayId: { state: true },
     };
 
     constructor() {
@@ -557,7 +635,19 @@ export class CheatingDaddyApp extends LitElement {
         this._cliHealth = null;
         this._transcript = [];
         this._presetLabel = '';
+        this._audioPaused = false;
+        this._audioLevel = 0;
+        this._displays = [];
+        this._selectedDisplayId = '';
         this._boundPresetsChanged = () => this._refreshPresetLabel();
+        this._boundAudioPauseChanged = e => {
+            this._audioPaused = Boolean(e?.detail?.paused);
+            if (this._audioPaused) this._audioLevel = 0;
+        };
+        this._boundAudioLevel = e => {
+            this._audioLevel = Number(e?.detail?.level) || 0;
+        };
+        this._boundDisplaysChanged = () => this._refreshDisplays();
 
         this._loadFromStorage();
         this._checkForUpdates();
@@ -597,10 +687,12 @@ export class CheatingDaddyApp extends LitElement {
             this.selectedLanguage = prefs.selectedLanguage || 'auto';
             this.selectedScreenshotInterval = prefs.selectedScreenshotInterval || '5';
             this.selectedImageQuality = prefs.selectedImageQuality || 'medium';
+            this._selectedDisplayId = prefs.selectedDisplayId || '';
             this.layoutMode = config.layout || 'normal';
             // Apply the saved answer text size at start, not only once Settings has been opened
             document.documentElement.style.setProperty('--response-font-size', `${prefs.fontSize}px`);
 
+            this._refreshDisplays();
             this._storageLoaded = true;
             this.requestUpdate();
         } catch (error) {
@@ -643,8 +735,12 @@ export class CheatingDaddyApp extends LitElement {
                 this._cliHealth = payload && typeof payload === 'object' ? payload : null;
             });
             ipcRenderer.on('transcript-line', (_, line) => this._addTranscriptLine(line));
+            ipcRenderer.on('toggle-audio-pause', () => cheatingDaddy.toggleAudioPaused?.());
+            ipcRenderer.on('displays-changed', this._boundDisplaysChanged);
         }
         window.addEventListener('presets-changed', this._boundPresetsChanged);
+        window.addEventListener('audio-pause-changed', this._boundAudioPauseChanged);
+        window.addEventListener('audio-level', this._boundAudioLevel);
     }
 
     _addTranscriptLine(line) {
@@ -674,8 +770,29 @@ export class CheatingDaddyApp extends LitElement {
             ipcRenderer.removeAllListeners('cli-candidate-context');
             ipcRenderer.removeAllListeners('cli-health');
             ipcRenderer.removeAllListeners('transcript-line');
+            ipcRenderer.removeAllListeners('toggle-audio-pause');
+            ipcRenderer.removeListener('displays-changed', this._boundDisplaysChanged);
         }
         window.removeEventListener('presets-changed', this._boundPresetsChanged);
+        window.removeEventListener('audio-pause-changed', this._boundAudioPauseChanged);
+        window.removeEventListener('audio-level', this._boundAudioLevel);
+    }
+
+    async _refreshDisplays() {
+        if (!cheatingDaddy.listDisplays) return;
+        const displays = await cheatingDaddy.listDisplays();
+        this._displays = Array.isArray(displays) ? displays : [];
+        if (this._displays.length > 0 && (!this._selectedDisplayId || !this._displays.some(d => d.id === this._selectedDisplayId))) {
+            const primary = this._displays.find(d => d.primary) || this._displays[0];
+            this._selectedDisplayId = primary?.id || '';
+        }
+        this.requestUpdate();
+    }
+
+    async _handleDisplayChange(displayId) {
+        this._selectedDisplayId = String(displayId || '');
+        await cheatingDaddy.switchDisplay?.(this._selectedDisplayId);
+        this.requestUpdate();
     }
 
     // ── Timer ──
@@ -819,6 +936,12 @@ export class CheatingDaddyApp extends LitElement {
                 return;
             }
         }
+
+        await this._refreshDisplays();
+        const latestPrefs = await cheatingDaddy.storage.getPreferences();
+        this._selectedDisplayId = latestPrefs.selectedDisplayId || this._selectedDisplayId || '';
+        this._audioPaused = false;
+        this._audioLevel = 0;
 
         cheatingDaddy.startCapture(this.selectedScreenshotInterval, this.selectedImageQuality);
         this.responses = [];
@@ -1159,6 +1282,29 @@ export class CheatingDaddyApp extends LitElement {
         return lines.join('\n');
     }
 
+    _renderMutePill() {
+        const level = this._audioPaused ? 0 : Math.min(1, Math.max(0, Number(this._audioLevel) || 0));
+        const thresholds = [0.08, 0.25, 0.55];
+        const baseHeights = [4, 7, 10];
+        return html`
+            <button
+                type="button"
+                class="mute-pill ${this._audioPaused ? 'paused' : ''}"
+                @click=${() => cheatingDaddy.toggleAudioPaused?.()}
+                title=${this._audioPaused ? 'Audio listening paused — click to resume' : 'Listening to audio — click to pause'}
+            >
+                <span class="vu-bars" aria-hidden="true">
+                    ${thresholds.map((t, i) => {
+                        const active = !this._audioPaused && level >= t;
+                        const h = active ? Math.min(11, baseHeights[i] + Math.round(level * 3)) : 3;
+                        return html`<span class="vu-bar ${active ? 'active' : ''}" style=${`height:${h}px`}></span>`;
+                    })}
+                </span>
+                <span>${this._audioPaused ? 'Paused' : 'Listen'}</span>
+            </button>
+        `;
+    }
+
     renderLiveBar() {
         if (!this._isLiveMode()) return '';
 
@@ -1189,6 +1335,26 @@ export class CheatingDaddyApp extends LitElement {
                 </div>
                 <div class="live-bar-center">${profileLabels[this.selectedProfile] || this._presetLabel || 'Session'}</div>
                 <div class="live-bar-right">
+                    ${this._renderMutePill()}
+                    ${
+                        this._displays.length > 1
+                            ? html`
+                                  <select
+                                      class="display-pill"
+                                      title="Screen display for Analyze Screen"
+                                      .value=${this._selectedDisplayId}
+                                      @change=${e => this._handleDisplayChange(e.target.value)}
+                                  >
+                                      ${this._displays.map(
+                                          (display, index) =>
+                                              html`<option value=${display.id} ?selected=${this._selectedDisplayId === display.id}>
+                                                  ${`Screen ${index + 1}${display.primary ? ' · Main' : ''}`}
+                                              </option>`
+                                      )}
+                                  </select>
+                              `
+                            : ''
+                    }
                     ${
                         this._activeCliProvider
                             ? html`

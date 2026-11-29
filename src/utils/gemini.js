@@ -39,6 +39,7 @@ function getCliAi() {
 // Provider mode: 'cli', 'byok', 'local' or 'mixed' (CLI and API together)
 let currentProviderMode = 'byok';
 let mixedRoutes = null;
+let audioCapturePaused = false;
 
 const keyRing = createKeyRing();
 let streamCounter = 0;
@@ -947,6 +948,9 @@ async function startMacOSAudioCapture(geminiSessionRef) {
 
             const monoChunk = CHANNELS === 2 ? convertStereoToMono(chunk) : chunk;
 
+            // Paused listening must hold back audio for every provider
+            if (audioCapturePaused) continue;
+
             if (providerFor('voice') === 'local') {
                 getLocalAi().processLocalAudio(monoChunk, 'interviewer');
             } else if (providerFor('voice') === 'cli') {
@@ -1006,7 +1010,7 @@ function stopMacOSAudioCapture() {
 }
 
 async function sendAudioToGemini(base64Data, geminiSessionRef) {
-    if (!geminiSessionRef.current) return;
+    if (audioCapturePaused || !geminiSessionRef.current) return;
 
     try {
         process.stdout.write('.');
@@ -1141,6 +1145,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
     global.geminiSessionRef = geminiSessionRef;
 
     ipcMain.handle('initialize-gemini', async (event, customPrompt, profile = 'interview', language = 'en-US') => {
+        audioCapturePaused = false;
         currentProviderMode = 'byok';
         const { session, error } = await startLiveSession(customPrompt, profile, language);
         if (session) {
@@ -1151,6 +1156,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
     });
 
     ipcMain.handle('initialize-mixed', async (event, options) => {
+        audioCapturePaused = false;
         const safeOptions = options && typeof options === 'object' ? options : {};
         const profile = typeof safeOptions.profile === 'string' ? safeOptions.profile : 'interview';
         const customPrompt = typeof safeOptions.customPrompt === 'string' ? safeOptions.customPrompt : '';
@@ -1215,6 +1221,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
     });
 
     ipcMain.handle('initialize-local', async (event, localLlmModel, whisperModel, profile, customPrompt) => {
+        audioCapturePaused = false;
         currentProviderMode = 'local';
         const success = await getLocalAi().initializeLocalSession(localLlmModel, whisperModel, profile, customPrompt);
         if (!success) {
@@ -1232,6 +1239,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
     });
 
     ipcMain.handle('initialize-cli', async (event, options) => {
+        audioCapturePaused = false;
         const safeOptions = options && typeof options === 'object' ? options : {};
         currentProviderMode = 'cli';
         const success = await getCliAi().initializeCliSession(safeOptions);
@@ -1332,7 +1340,15 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
         return 24000;
     }
 
+    ipcMain.handle('audio:set-paused', async (event, paused) => {
+        audioCapturePaused = Boolean(paused);
+        return { success: true, paused: audioCapturePaused };
+    });
+
     ipcMain.handle('send-audio-content', async (event, { data, mimeType, sampleRate }) => {
+        if (audioCapturePaused) {
+            return { success: true, paused: true };
+        }
         const resolvedRate = parseAudioSampleRate(mimeType, sampleRate);
         if (providerFor('voice') === 'local') {
             try {
@@ -1369,6 +1385,9 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
 
     // Handle microphone audio on a separate channel
     ipcMain.handle('send-mic-audio-content', async (event, { data, mimeType, sampleRate }) => {
+        if (audioCapturePaused) {
+            return { success: true, paused: true };
+        }
         const resolvedRate = parseAudioSampleRate(mimeType, sampleRate);
         if (providerFor('voice') === 'local') {
             try {
@@ -1518,6 +1537,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
 
     ipcMain.handle('close-session', async event => {
         try {
+            audioCapturePaused = false;
             stopMacOSAudioCapture();
 
             if (currentProviderMode === 'local') {

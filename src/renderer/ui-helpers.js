@@ -65,6 +65,33 @@ function copyText(text) {
     }
 }
 
+function readClipboardImage() {
+    try {
+        const img = clipboard.readImage();
+        if (!img || img.isEmpty()) {
+            return null;
+        }
+        const rawSize = img.getSize();
+        const resized = rawSize.width > 1280 ? img.resize({ width: 1280 }) : img;
+        const jpeg = resized.toJPEG(75);
+        if (!jpeg || jpeg.length === 0) {
+            return null;
+        }
+        const { width, height } = resized.getSize();
+        const base64 = jpeg.toString('base64');
+        return {
+            base64,
+            dataUrl: `data:image/jpeg;base64,${base64}`,
+            width,
+            height,
+            sizeKb: Math.max(1, Math.round(jpeg.length / 1024)),
+        };
+    } catch (error) {
+        console.warn('Clipboard image read failed:', error);
+        return null;
+    }
+}
+
 async function exportSessionMarkdown(session, presetLabel = null, formatDate = undefined) {
     const content = sessionToMarkdown(session, { presetLabel, formatDate });
     return ipcRenderer.invoke('export:save-markdown', { fileName: suggestExportFileName(session), content });
@@ -74,4 +101,4 @@ function sessionMarkdown(session, presetLabel = null, formatDate = undefined) {
     return sessionToMarkdown(session, { presetLabel, formatDate });
 }
 
-module.exports = { presets, dataApi, copyText, escapeHtml, sanitizeHtml, exportSessionMarkdown, sessionMarkdown };
+module.exports = { presets, dataApi, copyText, readClipboardImage, escapeHtml, sanitizeHtml, exportSessionMarkdown, sessionMarkdown };

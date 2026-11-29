@@ -1,11 +1,21 @@
 // Renderer entry point. Loaded by index.html as a classic script, so require() paths are relative to index.html.
 const { ipcRenderer } = require('electron');
 const { describeHealth } = require('./utils/cli-health.js');
+const keybinds = require('./utils/keybinds.js');
 const { storage, loadPreferencesCache } = require('./renderer/storage.js');
 const { theme } = require('./renderer/theme.js');
 const providers = require('./renderer/providers.js');
 const capture = require('./renderer/capture.js');
-const { presets, dataApi, copyText, escapeHtml, sanitizeHtml, exportSessionMarkdown, sessionMarkdown } = require('./renderer/ui-helpers.js');
+const {
+    presets,
+    dataApi,
+    copyText,
+    readClipboardImage,
+    escapeHtml,
+    sanitizeHtml,
+    exportSessionMarkdown,
+    sessionMarkdown,
+} = require('./renderer/ui-helpers.js');
 
 const { isLinux, isMacOS } = capture;
 const {
@@ -22,7 +32,21 @@ const {
     switchCliProvider,
     suggestCliContinuation,
 } = providers;
-const { startCapture, stopCapture, sendTextMessage, handleShortcut, captureManualScreenshot } = capture;
+const {
+    startCapture,
+    stopCapture,
+    sendTextMessage,
+    sendImageMessage,
+    setAudioPaused,
+    toggleAudioPaused,
+    getAudioPaused,
+    listDisplays,
+    switchDisplay,
+    handleShortcut,
+    captureManualScreenshot,
+    QUICK_FOLLOWUP_ACTIONS,
+    buildQuickFollowupPrompt,
+} = capture;
 
 // Create reference to the main app element
 const cheatingDaddyApp = document.querySelector('cheating-daddy-app');
@@ -61,6 +85,12 @@ const cheatingDaddy = {
     startCapture,
     stopCapture,
     sendTextMessage,
+    sendImageMessage,
+    setAudioPaused,
+    toggleAudioPaused,
+    getAudioPaused,
+    listDisplays,
+    switchDisplay,
     handleShortcut,
 
     // Storage API
@@ -70,6 +100,15 @@ const cheatingDaddy = {
     presets,
     data: dataApi,
     copyText,
+    readClipboardImage,
+    quickFollowups: {
+        actions: QUICK_FOLLOWUP_ACTIONS,
+        buildPrompt: buildQuickFollowupPrompt,
+    },
+    keybinds,
+    pauseKeybinds: async () => ipcRenderer.invoke('keybinds:pause'),
+    resumeKeybinds: async () => ipcRenderer.invoke('keybinds:resume'),
+    updateKeybindsWithStatus: async nextKeybinds => ipcRenderer.invoke('update-keybinds-with-status', nextKeybinds),
     escapeHtml,
     sanitizeHtml,
     describeCliHealth: (entry, now = Date.now()) => describeHealth(entry, now),

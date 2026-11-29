@@ -1,10 +1,23 @@
 // Capturing screen and audio, streaming it to the main process, and handling session shortcuts.
 const { ipcRenderer } = require('electron');
 const { storage, loadPreferencesCache, getPreferencesCache } = require('./storage');
-const { convertFloat32ToInt16, arrayBufferToBase64, buildManualScreenshotPrompt, createPcmChunker } = require('../utils/capture-utils');
+const {
+    QUICK_FOLLOWUP_ACTIONS,
+    convertFloat32ToInt16,
+    arrayBufferToBase64,
+    buildManualScreenshotPrompt,
+    buildQuickFollowupPrompt,
+    buildClipboardImagePrompt,
+    calculateAudioLevel,
+    createPcmChunker,
+} = require('../utils/capture-utils');
 
 let mediaStream = null;
+let screenVideoStream = null;
 let micMediaStream = null;
+let isAudioPaused = false;
+let lastLevelDispatchTs = 0;
+let maxRecentLevel = 0;
 let screenshotInterval = null;
 let audioContext = null;
 let micAudioContext = null;
@@ -36,6 +49,11 @@ ipcRenderer.on('update-status', (event, status) => {
 async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'medium') {
     // Store the image quality for manual screenshots
     currentImageQuality = imageQuality;
+    isAudioPaused = false;
+    maxRecentLevel = 0;
+    lastLevelDispatchTs = 0;
+    ipcRenderer.invoke('audio:set-paused', false).catch(() => {});
+    window.dispatchEvent(new CustomEvent('audio-pause-changed', { detail: { paused: false } }));
 
     // Refresh preferences cache
     await loadPreferencesCache();
@@ -243,8 +261,31 @@ function setupPcmStreamProcessing(stream, ipcChannel, { label, onInit }) {
     console.log(`[Audio] ${label} initialized (requested ${SAMPLE_RATE} Hz, actual ${actualSampleRate} Hz, chunk ${samplesPerChunk} samples)`);
 
     processor.onaudioprocess = e => {
+        const channelData = e.inputBuffer.getChannelData(0);
+        const now = Date.now();
+        if (isAudioPaused) {
+            chunker.reset();
+            maxRecentLevel = 0;
+            if (now - lastLevelDispatchTs >= 120) {
+                lastLevelDispatchTs = now;
+                window.dispatchEvent(new CustomEvent('audio-level', { detail: { level: 0 } }));
+            }
+            return;
+        }
+
+        const level = calculateAudioLevel(channelData);
+        if (level > maxRecentLevel) {
+            maxRecentLevel = level;
+        }
+        if (now - lastLevelDispatchTs >= 100) {
+            lastLevelDispatchTs = now;
+            const emitted = maxRecentLevel;
+            maxRecentLevel = 0;
+            window.dispatchEvent(new CustomEvent('audio-level', { detail: { level: emitted } }));
+        }
+
         // Chunks come out in strict FIFO order, one IPC message per chunk
-        for (const pcmData16 of chunker.push(e.inputBuffer.getChannelData(0))) {
+        for (const pcmData16 of chunker.push(channelData)) {
             const base64Data = arrayBufferToBase64(pcmData16.buffer);
 
             ipcRenderer
@@ -303,12 +344,13 @@ function setupWindowsLoopbackProcessing() {
 
 async function captureScreenshot(imageQuality = 'medium', isManual = false) {
     console.log(`Capturing ${isManual ? 'manual' : 'automated'} screenshot...`);
-    if (!mediaStream) return;
+    const activeVideoStream = screenVideoStream || mediaStream;
+    if (!activeVideoStream) return;
 
     // Lazy init of video element
     if (!hiddenVideo) {
         hiddenVideo = document.createElement('video');
-        hiddenVideo.srcObject = mediaStream;
+        hiddenVideo.srcObject = activeVideoStream;
         hiddenVideo.muted = true;
         hiddenVideo.playsInline = true;
         await hiddenVideo.play();
@@ -396,8 +438,9 @@ async function captureScreenshot(imageQuality = 'medium', isManual = false) {
 async function captureManualScreenshot(imageQuality = null) {
     console.log('Manual screenshot triggered');
     const quality = imageQuality || currentImageQuality;
+    const activeVideoStream = screenVideoStream || mediaStream;
 
-    if (!mediaStream) {
+    if (!activeVideoStream) {
         console.error('No media stream available');
         return;
     }
@@ -405,7 +448,7 @@ async function captureManualScreenshot(imageQuality = null) {
     // Lazy init of video element
     if (!hiddenVideo) {
         hiddenVideo = document.createElement('video');
-        hiddenVideo.srcObject = mediaStream;
+        hiddenVideo.srcObject = activeVideoStream;
         hiddenVideo.muted = true;
         hiddenVideo.playsInline = true;
         await hiddenVideo.play();
@@ -553,6 +596,18 @@ function stopCapture() {
         mediaStream = null;
     }
 
+    if (screenVideoStream) {
+        screenVideoStream.getTracks().forEach(track => track.stop());
+        screenVideoStream = null;
+    }
+
+    isAudioPaused = false;
+    maxRecentLevel = 0;
+    lastLevelDispatchTs = 0;
+    ipcRenderer.invoke('audio:set-paused', false).catch(() => {});
+    window.dispatchEvent(new CustomEvent('audio-pause-changed', { detail: { paused: false } }));
+    window.dispatchEvent(new CustomEvent('audio-level', { detail: { level: 0 } }));
+
     if (micMediaStream) {
         micMediaStream.getTracks().forEach(track => track.stop());
         micMediaStream = null;
@@ -592,6 +647,93 @@ async function sendTextMessage(text) {
         return result;
     } catch (error) {
         console.error('Error sending text message:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+async function sendImageMessage(base64Data, userQuestion = '') {
+    if (!base64Data || typeof base64Data !== 'string' || base64Data.length < 100) {
+        return { success: false, error: 'Invalid image data' };
+    }
+
+    try {
+        const prompt = buildClipboardImagePrompt(userQuestion, getPreferencesCache()?.responseLanguage || 'auto');
+        const result = await ipcRenderer.invoke('send-image-content', {
+            data: base64Data,
+            prompt,
+        });
+        if (!result?.success) {
+            const msg = result?.error || 'Failed to analyze image';
+            window.cheatingDaddy.addNewResponse(`Error: ${msg}`);
+        }
+        return result;
+    } catch (error) {
+        console.error('Error sending image message:', error);
+        window.cheatingDaddy.addNewResponse(`Error: ${error.message}`);
+        return { success: false, error: error.message };
+    }
+}
+
+function setAudioPaused(paused) {
+    isAudioPaused = Boolean(paused);
+    maxRecentLevel = 0;
+    ipcRenderer.invoke('audio:set-paused', isAudioPaused).catch(() => {});
+    window.dispatchEvent(new CustomEvent('audio-pause-changed', { detail: { paused: isAudioPaused } }));
+    if (isAudioPaused) {
+        window.dispatchEvent(new CustomEvent('audio-level', { detail: { level: 0 } }));
+    }
+    return isAudioPaused;
+}
+
+function toggleAudioPaused() {
+    return setAudioPaused(!isAudioPaused);
+}
+
+function getAudioPaused() {
+    return isAudioPaused;
+}
+
+async function listDisplays() {
+    try {
+        const result = await ipcRenderer.invoke('screen:list-displays');
+        return result?.success && Array.isArray(result.data) ? result.data : [];
+    } catch {
+        return [];
+    }
+}
+
+async function switchDisplay(displayId) {
+    const cleanId = String(displayId || '').trim();
+    await storage.updatePreference('selectedDisplayId', cleanId);
+    await loadPreferencesCache();
+
+    if (!mediaStream) {
+        return { success: true };
+    }
+
+    try {
+        const nextVideo = await navigator.mediaDevices.getDisplayMedia({
+            video: {
+                frameRate: 1,
+                width: { ideal: 1920 },
+                height: { ideal: 1080 },
+            },
+            audio: false,
+        });
+        if (screenVideoStream) {
+            screenVideoStream.getTracks().forEach(track => track.stop());
+        }
+        screenVideoStream = nextVideo;
+        if (hiddenVideo) {
+            hiddenVideo.pause();
+            hiddenVideo.srcObject = null;
+            hiddenVideo = null;
+        }
+        offscreenCanvas = null;
+        offscreenContext = null;
+        return { success: true };
+    } catch (error) {
+        console.error('Error switching display:', error);
         return { success: false, error: error.message };
     }
 }
@@ -657,4 +799,20 @@ function handleShortcut(shortcutKey) {
     }
 }
 
-module.exports = { startCapture, stopCapture, sendTextMessage, handleShortcut, captureManualScreenshot, isLinux, isMacOS };
+module.exports = {
+    startCapture,
+    stopCapture,
+    sendTextMessage,
+    sendImageMessage,
+    setAudioPaused,
+    toggleAudioPaused,
+    getAudioPaused,
+    listDisplays,
+    switchDisplay,
+    handleShortcut,
+    captureManualScreenshot,
+    QUICK_FOLLOWUP_ACTIONS,
+    buildQuickFollowupPrompt,
+    isLinux,
+    isMacOS,
+};

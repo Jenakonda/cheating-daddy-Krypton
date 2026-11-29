@@ -152,10 +152,32 @@ export class CustomizeView extends LitElement {
             }
 
             .keybind-input {
-                width: 140px;
+                width: 155px;
                 text-align: center;
                 font-family: var(--font-mono);
                 font-size: var(--font-size-xs);
+            }
+
+            .keybind-input.recording {
+                border-color: var(--accent);
+                background: var(--accent-soft);
+            }
+
+            .keybind-input.warn {
+                border-color: var(--warning);
+            }
+
+            .keybind-right {
+                display: flex;
+                flex-direction: column;
+                align-items: flex-end;
+                gap: 3px;
+            }
+
+            .keybind-warn-text {
+                font-size: 11px;
+                color: var(--warning);
+                text-align: right;
             }
 
             .danger-button {
@@ -220,6 +242,9 @@ export class CustomizeView extends LitElement {
         _retentionDays: { state: true },
         _confirmClearId: { state: true },
         _dataNotice: { state: true },
+        _recordingAction: { state: true },
+        _keybindMessage: { state: true },
+        _keybindWarnings: { state: true },
     };
 
     constructor() {
@@ -247,8 +272,19 @@ export class CustomizeView extends LitElement {
         this._retentionDays = 0;
         this._confirmClearId = null;
         this._dataNotice = '';
+        this._recordingAction = null;
+        this._keybindMessage = '';
+        this._keybindWarnings = {};
         this._loadFromStorage();
         this._loadUsage();
+    }
+
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        if (this._recordingAction) {
+            this._recordingAction = null;
+            cheatingDaddy.resumeKeybinds?.();
+        }
     }
 
     getThemes() {
@@ -325,7 +361,10 @@ export class CustomizeView extends LitElement {
     }
 
     getDefaultKeybinds() {
-        const isMac = cheatingDaddy.isMacOS || navigator.platform.includes('Mac');
+        const isMac = Boolean(cheatingDaddy.isMacOS || navigator.platform.includes('Mac'));
+        if (cheatingDaddy.keybinds?.getDefaultKeybinds) {
+            return cheatingDaddy.keybinds.getDefaultKeybinds(isMac);
+        }
         return {
             moveUp: isMac ? 'Alt+Up' : 'Ctrl+Up',
             moveDown: isMac ? 'Alt+Down' : 'Ctrl+Down',
@@ -333,6 +372,7 @@ export class CustomizeView extends LitElement {
             moveRight: isMac ? 'Alt+Right' : 'Ctrl+Right',
             toggleVisibility: isMac ? 'Cmd+\\' : 'Ctrl+\\',
             toggleClickThrough: isMac ? 'Cmd+M' : 'Ctrl+M',
+            toggleMute: isMac ? 'Cmd+Shift+M' : 'Ctrl+Shift+M',
             nextStep: isMac ? 'Cmd+Enter' : 'Ctrl+Enter',
             previousResponse: isMac ? 'Cmd+[' : 'Ctrl+[',
             nextResponse: isMac ? 'Cmd+]' : 'Ctrl+]',
@@ -349,6 +389,7 @@ export class CustomizeView extends LitElement {
             { key: 'moveRight', name: 'Move Window Right', description: 'Move the app window right' },
             { key: 'toggleVisibility', name: 'Toggle Visibility', description: 'Show or hide the app window' },
             { key: 'toggleClickThrough', name: 'Toggle Click-through', description: 'Enable or disable click-through mode' },
+            { key: 'toggleMute', name: 'Pause / Mute Audio', description: 'Pause or resume live audio capture' },
             { key: 'nextStep', name: 'Analyze Screen', description: 'Capture screenshot and analyze screen (or start session from Home)' },
             { key: 'previousResponse', name: 'Previous Response', description: 'Move to previous AI response' },
             { key: 'nextResponse', name: 'Next Response', description: 'Move to next AI response' },
@@ -357,12 +398,38 @@ export class CustomizeView extends LitElement {
         ];
     }
 
-    async saveKeybinds() {
-        await cheatingDaddy.storage.setKeybinds(this.keybinds);
-        if (window.require) {
-            const { ipcRenderer } = window.require('electron');
-            ipcRenderer.send('update-keybinds', this.keybinds);
+    _updateKeybindWarnings(results = {}) {
+        const warnings = {};
+        const duplicates = cheatingDaddy.keybinds?.findDuplicateKeybinds ? cheatingDaddy.keybinds.findDuplicateKeybinds(this.keybinds) : {};
+        for (const [action, others] of Object.entries(duplicates)) {
+            warnings[action] = `Duplicate with ${others.join(', ')}`;
         }
+        for (const [action, info] of Object.entries(results || {})) {
+            if (info && info.registered === false) {
+                warnings[action] = warnings[action]
+                    ? `${warnings[action]} · Claimed by OS/another app`
+                    : 'Not registered (in use by OS or another app)';
+            }
+        }
+        this._keybindWarnings = warnings;
+    }
+
+    async saveKeybinds() {
+        let statusResults = {};
+        if (cheatingDaddy.updateKeybindsWithStatus) {
+            const res = await cheatingDaddy.updateKeybindsWithStatus(this.keybinds);
+            if (res?.results) {
+                statusResults = res.results;
+            }
+        } else {
+            await cheatingDaddy.storage.setKeybinds(this.keybinds);
+            if (window.require) {
+                const { ipcRenderer } = window.require('electron');
+                ipcRenderer.send('update-keybinds', this.keybinds);
+            }
+        }
+        this._updateKeybindWarnings(statusResults);
+        this.requestUpdate();
     }
 
     handleProfileSelect(e) {
@@ -446,80 +513,69 @@ export class CustomizeView extends LitElement {
         this.requestUpdate();
     }
 
-    handleKeybindFocus(e) {
-        e.target.placeholder = 'Press key combination...';
+    async handleKeybindFocus(e) {
+        const action = e.target.dataset.action;
+        this._recordingAction = action;
+        this._keybindMessage = '';
+        e.target.placeholder = 'Press keys (Esc to cancel)...';
         e.target.select();
+        await cheatingDaddy.pauseKeybinds?.();
     }
 
-    handleKeybindInput(e) {
-        e.preventDefault();
-        const modifiers = [];
-        if (e.ctrlKey) modifiers.push('Ctrl');
-        if (e.metaKey) modifiers.push('Cmd');
-        if (e.altKey) modifiers.push('Alt');
-        if (e.shiftKey) modifiers.push('Shift');
-        let mainKey = e.key;
-
-        switch (e.code) {
-            case 'ArrowUp':
-                mainKey = 'Up';
-                break;
-            case 'ArrowDown':
-                mainKey = 'Down';
-                break;
-            case 'ArrowLeft':
-                mainKey = 'Left';
-                break;
-            case 'ArrowRight':
-                mainKey = 'Right';
-                break;
-            case 'PageUp':
-                mainKey = 'PageUp';
-                break;
-            case 'PageDown':
-                mainKey = 'PageDown';
-                break;
-            case 'BracketLeft':
-                mainKey = '[';
-                break;
-            case 'BracketRight':
-                mainKey = ']';
-                break;
-            case 'Enter':
-                mainKey = 'Enter';
-                break;
-            case 'Space':
-                mainKey = 'Space';
-                break;
-            case 'Backslash':
-                mainKey = '\\';
-                break;
-            default: {
-                const keyMatch = /^Key([A-Z])$/.exec(e.code || '');
-                const digitMatch = /^Digit([0-9])$/.exec(e.code || '');
-                if (keyMatch) mainKey = keyMatch[1];
-                else if (digitMatch) mainKey = digitMatch[1];
-                else if (e.key.length === 1) mainKey = e.key.toUpperCase();
-                break;
-            }
+    async handleKeybindBlur(e) {
+        const action = e.target.dataset.action;
+        e.target.value = this.keybinds[action] || '';
+        if (this._recordingAction === action) {
+            this._recordingAction = null;
+            await cheatingDaddy.resumeKeybinds?.();
         }
+    }
 
-        if (['Control', 'Meta', 'Alt', 'Shift'].includes(e.key)) return;
+    async handleKeybindInput(e) {
+        e.preventDefault();
+        e.stopPropagation();
 
         const action = e.target.dataset.action;
-        const keybind = [...modifiers, mainKey].join('+');
-        this.handleKeybindChange(action, keybind);
-        e.target.value = keybind;
-        e.target.blur();
+        const parsed = cheatingDaddy.keybinds?.eventToAccelerator
+            ? cheatingDaddy.keybinds.eventToAccelerator(e)
+            : { status: 'invalid', reason: 'Keybind parser unavailable' };
+
+        if (parsed.status === 'cancel') {
+            this._recordingAction = null;
+            this._keybindMessage = '';
+            e.target.value = this.keybinds[action] || '';
+            e.target.blur();
+            await cheatingDaddy.resumeKeybinds?.();
+            return;
+        }
+
+        if (parsed.status === 'ignore') {
+            return;
+        }
+
+        if (parsed.status !== 'ok') {
+            this._keybindMessage = parsed.reason || 'Unsupported key';
+            this.requestUpdate();
+            return;
+        }
+
+        this._recordingAction = null;
+        this._keybindMessage = '';
+        this.keybinds = { ...this.keybinds, [action]: parsed.accelerator };
+        // The browser clears e.target once the event has been dispatched, so keep the field before awaiting
+        const input = e.target;
+        input.value = parsed.accelerator;
+        input.blur();
+        await this.saveKeybinds();
     }
 
     async resetKeybinds() {
+        this._recordingAction = null;
+        this._keybindMessage = '';
+        this._keybindWarnings = {};
         this.keybinds = this.getDefaultKeybinds();
         await cheatingDaddy.storage.setKeybinds(null);
-        if (window.require) {
-            const { ipcRenderer } = window.require('electron');
-            ipcRenderer.send('update-keybinds', this.keybinds);
-        }
+        await cheatingDaddy.resumeKeybinds?.();
         this.requestUpdate();
     }
 
@@ -804,22 +860,30 @@ export class CustomizeView extends LitElement {
         return html`
             <section class="surface">
                 <div class="surface-title">Keyboard Shortcuts</div>
-                ${this.getKeybindActions().map(
-                    action => html`
+                <div class="surface-subtitle">Click any shortcut field and press a new key or combo (Esc to cancel).</div>
+                ${this.getKeybindActions().map(action => {
+                    const warn = this._keybindWarnings?.[action.key] || '';
+                    const isRecording = this._recordingAction === action.key;
+                    return html`
                         <div class="keybind-row">
                             <span class="keybind-name">${action.name}</span>
-                            <input
-                                type="text"
-                                class="control keybind-input"
-                                .value=${this.keybinds[action.key]}
-                                data-action=${action.key}
-                                @keydown=${this.handleKeybindInput}
-                                @focus=${this.handleKeybindFocus}
-                                readonly
-                            />
+                            <div class="keybind-right">
+                                <input
+                                    type="text"
+                                    class="control keybind-input ${isRecording ? 'recording' : ''} ${warn ? 'warn' : ''}"
+                                    .value=${isRecording ? 'Press keys...' : this.keybinds[action.key] || ''}
+                                    data-action=${action.key}
+                                    @keydown=${this.handleKeybindInput}
+                                    @focus=${this.handleKeybindFocus}
+                                    @blur=${this.handleKeybindBlur}
+                                    readonly
+                                />
+                                ${warn ? html`<span class="keybind-warn-text">${warn}</span>` : ''}
+                            </div>
                         </div>
-                    `
-                )}
+                    `;
+                })}
+                ${this._keybindMessage ? html`<div class="form-help" style="color:var(--warning);margin-top:6px;">${this._keybindMessage}</div>` : ''}
                 <div style="margin-top: var(--space-sm);">
                     <button class="control" style="width:auto;padding:8px 10px;" @click=${this.resetKeybinds}>Reset to defaults</button>
                 </div>

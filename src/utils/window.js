@@ -2,6 +2,7 @@ const { BrowserWindow, globalShortcut, ipcMain, screen, shell } = require('elect
 const path = require('node:path');
 const storage = require('../storage');
 const { isSafeExternalUrl } = require('./external-url');
+const { getDefaultKeybinds: getDefaultKeybindsForPlatform } = require('./keybinds');
 
 let mouseEventsIgnored = false;
 
@@ -36,12 +37,33 @@ function createWindow(sendToRenderer, geminiSessionRef) {
     const { session, desktopCapturer } = require('electron');
     session.defaultSession.setDisplayMediaRequestHandler(
         (request, callback) => {
-            desktopCapturer.getSources({ types: ['screen'] }).then(sources => {
-                callback({ video: sources[0], audio: 'loopback' });
-            });
+            desktopCapturer
+                .getSources({ types: ['screen'] })
+                .then(sources => {
+                    const preferredId = String(storage.getPreferences().selectedDisplayId || '').trim();
+                    const chosen = (preferredId && sources.find(source => String(source.display_id) === preferredId)) || sources[0];
+                    if (!chosen) {
+                        callback({});
+                        return;
+                    }
+                    callback(request.audioRequested === false ? { video: chosen } : { video: chosen, audio: 'loopback' });
+                })
+                .catch(() => callback({}));
         },
-        { useSystemPicker: true }
+        process.platform === 'darwin' ? { useSystemPicker: true } : undefined
     );
+
+    const notifyDisplaysChanged = () => {
+        if (!mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('displays-changed');
+        }
+    };
+    screen.on('display-added', notifyDisplaysChanged);
+    screen.on('display-removed', notifyDisplaysChanged);
+    mainWindow.on('closed', () => {
+        screen.removeListener('display-added', notifyDisplaysChanged);
+        screen.removeListener('display-removed', notifyDisplaysChanged);
+    });
 
     mainWindow.setContentProtection(true);
     if (process.platform === 'win32') {
@@ -109,21 +131,7 @@ function createWindow(sendToRenderer, geminiSessionRef) {
 }
 
 function getDefaultKeybinds() {
-    const isMac = process.platform === 'darwin';
-    return {
-        moveUp: isMac ? 'Alt+Up' : 'Ctrl+Up',
-        moveDown: isMac ? 'Alt+Down' : 'Ctrl+Down',
-        moveLeft: isMac ? 'Alt+Left' : 'Ctrl+Left',
-        moveRight: isMac ? 'Alt+Right' : 'Ctrl+Right',
-        toggleVisibility: isMac ? 'Cmd+\\' : 'Ctrl+\\',
-        toggleClickThrough: isMac ? 'Cmd+M' : 'Ctrl+M',
-        nextStep: isMac ? 'Cmd+Enter' : 'Ctrl+Enter',
-        previousResponse: isMac ? 'Cmd+[' : 'Ctrl+[',
-        nextResponse: isMac ? 'Cmd+]' : 'Ctrl+]',
-        scrollUp: isMac ? 'Cmd+Shift+Up' : 'Ctrl+Shift+Up',
-        scrollDown: isMac ? 'Cmd+Shift+Down' : 'Ctrl+Shift+Down',
-        emergencyErase: isMac ? 'Cmd+Shift+E' : 'Ctrl+Shift+E',
-    };
+    return getDefaultKeybindsForPlatform(process.platform === 'darwin');
 }
 
 function registerGlobalShortcut(accelerator, actionName, callback) {
@@ -151,6 +159,7 @@ function dispatchToMainWindow(mainWindow, sendToRenderer, channel, data) {
 
 function updateGlobalShortcuts(keybinds, mainWindow, sendToRenderer, geminiSessionRef) {
     console.log('Updating global shortcuts with:', keybinds);
+    const results = {};
 
     // Unregister all existing shortcuts
     globalShortcut.unregisterAll();
@@ -185,120 +194,159 @@ function updateGlobalShortcuts(keybinds, mainWindow, sendToRenderer, geminiSessi
     Object.keys(movementActions).forEach(action => {
         const keybind = keybinds[action];
         if (keybind) {
-            registerGlobalShortcut(keybind, action, movementActions[action]);
+            results[action] = {
+                accelerator: keybind,
+                registered: registerGlobalShortcut(keybind, action, movementActions[action]),
+            };
         }
     });
 
     // Register toggle visibility shortcut
     if (keybinds.toggleVisibility) {
-        registerGlobalShortcut(keybinds.toggleVisibility, 'toggleVisibility', () => {
-            if (mainWindow.isVisible()) {
-                mainWindow.hide();
-            } else {
-                mainWindow.showInactive();
-            }
-        });
+        results.toggleVisibility = {
+            accelerator: keybinds.toggleVisibility,
+            registered: registerGlobalShortcut(keybinds.toggleVisibility, 'toggleVisibility', () => {
+                if (mainWindow.isVisible()) {
+                    mainWindow.hide();
+                } else {
+                    mainWindow.showInactive();
+                }
+            }),
+        };
     }
 
     // Register toggle click-through shortcut
     if (keybinds.toggleClickThrough) {
-        registerGlobalShortcut(keybinds.toggleClickThrough, 'toggleClickThrough', () => {
-            mouseEventsIgnored = !mouseEventsIgnored;
-            if (mouseEventsIgnored) {
-                mainWindow.setIgnoreMouseEvents(true, { forward: true });
-                console.log('Mouse events ignored');
-            } else {
-                mainWindow.setIgnoreMouseEvents(false);
-                console.log('Mouse events enabled');
-            }
-            mainWindow.webContents.send('click-through-toggled', mouseEventsIgnored);
-        });
+        results.toggleClickThrough = {
+            accelerator: keybinds.toggleClickThrough,
+            registered: registerGlobalShortcut(keybinds.toggleClickThrough, 'toggleClickThrough', () => {
+                mouseEventsIgnored = !mouseEventsIgnored;
+                if (mouseEventsIgnored) {
+                    mainWindow.setIgnoreMouseEvents(true, { forward: true });
+                    console.log('Mouse events ignored');
+                } else {
+                    mainWindow.setIgnoreMouseEvents(false);
+                    console.log('Mouse events enabled');
+                }
+                mainWindow.webContents.send('click-through-toggled', mouseEventsIgnored);
+            }),
+        };
+    }
+
+    // Register mute/pause audio shortcut
+    if (keybinds.toggleMute) {
+        results.toggleMute = {
+            accelerator: keybinds.toggleMute,
+            registered: registerGlobalShortcut(keybinds.toggleMute, 'toggleMute', () => {
+                dispatchToMainWindow(mainWindow, sendToRenderer, 'toggle-audio-pause');
+            }),
+        };
     }
 
     // Register next step shortcut (either starts session or takes screenshot based on view)
     if (keybinds.nextStep) {
-        registerGlobalShortcut(keybinds.nextStep, 'nextStep', async () => {
-            console.log('Next step shortcut triggered');
-            try {
-                // Determine the shortcut key format
-                const isMac = process.platform === 'darwin';
-                const shortcutKey = isMac ? 'cmd+enter' : 'ctrl+enter';
+        results.nextStep = {
+            accelerator: keybinds.nextStep,
+            registered: registerGlobalShortcut(keybinds.nextStep, 'nextStep', async () => {
+                console.log('Next step shortcut triggered');
+                try {
+                    // Determine the shortcut key format
+                    const isMac = process.platform === 'darwin';
+                    const shortcutKey = isMac ? 'cmd+enter' : 'ctrl+enter';
 
-                // Use the new handleShortcut function
-                mainWindow.webContents.executeJavaScript(`
-                    cheatingDaddy.handleShortcut('${shortcutKey}');
-                `);
-            } catch (error) {
-                console.error('Error handling next step shortcut:', error);
-            }
-        });
+                    // Use the new handleShortcut function
+                    mainWindow.webContents.executeJavaScript(`
+                        cheatingDaddy.handleShortcut('${shortcutKey}');
+                    `);
+                } catch (error) {
+                    console.error('Error handling next step shortcut:', error);
+                }
+            }),
+        };
     }
 
     // Register previous response shortcut
     if (keybinds.previousResponse) {
-        registerGlobalShortcut(keybinds.previousResponse, 'previousResponse', () => {
-            console.log('Previous response shortcut triggered');
-            dispatchToMainWindow(mainWindow, sendToRenderer, 'navigate-previous-response');
-        });
+        results.previousResponse = {
+            accelerator: keybinds.previousResponse,
+            registered: registerGlobalShortcut(keybinds.previousResponse, 'previousResponse', () => {
+                console.log('Previous response shortcut triggered');
+                dispatchToMainWindow(mainWindow, sendToRenderer, 'navigate-previous-response');
+            }),
+        };
     }
 
     // Register next response shortcut
     if (keybinds.nextResponse) {
-        registerGlobalShortcut(keybinds.nextResponse, 'nextResponse', () => {
-            console.log('Next response shortcut triggered');
-            dispatchToMainWindow(mainWindow, sendToRenderer, 'navigate-next-response');
-        });
+        results.nextResponse = {
+            accelerator: keybinds.nextResponse,
+            registered: registerGlobalShortcut(keybinds.nextResponse, 'nextResponse', () => {
+                console.log('Next response shortcut triggered');
+                dispatchToMainWindow(mainWindow, sendToRenderer, 'navigate-next-response');
+            }),
+        };
     }
 
     // Register scroll up shortcut
     if (keybinds.scrollUp) {
-        registerGlobalShortcut(keybinds.scrollUp, 'scrollUp', () => {
-            console.log('Scroll up shortcut triggered');
-            dispatchToMainWindow(mainWindow, sendToRenderer, 'scroll-response-up');
-        });
+        results.scrollUp = {
+            accelerator: keybinds.scrollUp,
+            registered: registerGlobalShortcut(keybinds.scrollUp, 'scrollUp', () => {
+                console.log('Scroll up shortcut triggered');
+                dispatchToMainWindow(mainWindow, sendToRenderer, 'scroll-response-up');
+            }),
+        };
     }
 
     // Register scroll down shortcut
     if (keybinds.scrollDown) {
-        registerGlobalShortcut(keybinds.scrollDown, 'scrollDown', () => {
-            console.log('Scroll down shortcut triggered');
-            dispatchToMainWindow(mainWindow, sendToRenderer, 'scroll-response-down');
-        });
+        results.scrollDown = {
+            accelerator: keybinds.scrollDown,
+            registered: registerGlobalShortcut(keybinds.scrollDown, 'scrollDown', () => {
+                console.log('Scroll down shortcut triggered');
+                dispatchToMainWindow(mainWindow, sendToRenderer, 'scroll-response-down');
+            }),
+        };
     }
 
     // Register emergency erase shortcut
     if (keybinds.emergencyErase) {
-        registerGlobalShortcut(keybinds.emergencyErase, 'emergencyErase', () => {
-            console.log('Emergency Erase triggered!');
-            if (mainWindow && !mainWindow.isDestroyed()) {
-                mainWindow.hide();
+        results.emergencyErase = {
+            accelerator: keybinds.emergencyErase,
+            registered: registerGlobalShortcut(keybinds.emergencyErase, 'emergencyErase', () => {
+                console.log('Emergency Erase triggered!');
+                if (mainWindow && !mainWindow.isDestroyed()) {
+                    mainWindow.hide();
 
-                if (geminiSessionRef.current) {
-                    geminiSessionRef.current.close();
-                    geminiSessionRef.current = null;
+                    if (geminiSessionRef.current) {
+                        geminiSessionRef.current.close();
+                        geminiSessionRef.current = null;
+                    }
+
+                    try {
+                        require('./localai').closeLocalSession();
+                    } catch {
+                        // Ignore cleanup error during emergency erase
+                    }
+
+                    try {
+                        require('./cliai').closeCliSession();
+                    } catch {
+                        // Ignore cleanup error during emergency erase
+                    }
+
+                    dispatchToMainWindow(mainWindow, sendToRenderer, 'clear-sensitive-data');
+
+                    setTimeout(() => {
+                        const { app } = require('electron');
+                        app.quit();
+                    }, 300);
                 }
-
-                try {
-                    require('./localai').closeLocalSession();
-                } catch {
-                    // Ignore cleanup error during emergency erase
-                }
-
-                try {
-                    require('./cliai').closeCliSession();
-                } catch {
-                    // Ignore cleanup error during emergency erase
-                }
-
-                dispatchToMainWindow(mainWindow, sendToRenderer, 'clear-sensitive-data');
-
-                setTimeout(() => {
-                    const { app } = require('electron');
-                    app.quit();
-                }, 300);
-            }
-        });
+            }),
+        };
     }
+
+    return results;
 }
 
 function setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef) {
@@ -324,9 +372,56 @@ function setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef) {
     });
 
     ipcMain.on('update-keybinds', (event, newKeybinds) => {
-        if (!mainWindow.isDestroyed()) {
+        if (!mainWindow.isDestroyed() && newKeybinds && typeof newKeybinds === 'object') {
             storage.setKeybinds(newKeybinds);
             updateGlobalShortcuts(newKeybinds, mainWindow, sendToRenderer, geminiSessionRef);
+        }
+    });
+
+    ipcMain.handle('update-keybinds-with-status', (event, newKeybinds) => {
+        if (mainWindow.isDestroyed() || !newKeybinds || typeof newKeybinds !== 'object') {
+            return { success: false, error: 'Invalid keybinds' };
+        }
+        storage.setKeybinds(newKeybinds);
+        const results = updateGlobalShortcuts(newKeybinds, mainWindow, sendToRenderer, geminiSessionRef);
+        return { success: true, results };
+    });
+
+    ipcMain.handle('keybinds:pause', () => {
+        globalShortcut.unregisterAll();
+        return { success: true };
+    });
+
+    ipcMain.handle('keybinds:resume', () => {
+        if (mainWindow.isDestroyed()) {
+            return { success: false, results: {} };
+        }
+        const merged = { ...getDefaultKeybinds(), ...(storage.getKeybinds() || {}) };
+        const results = updateGlobalShortcuts(merged, mainWindow, sendToRenderer, geminiSessionRef);
+        return { success: true, results };
+    });
+
+    ipcMain.handle('screen:list-displays', () => {
+        try {
+            const primaryId = screen.getPrimaryDisplay().id;
+            const displays = screen.getAllDisplays().map((display, index) => {
+                const isPrimary = display.id === primaryId;
+                const res = `${display.size.width}x${display.size.height}`;
+                const cleanLabel = typeof display.label === 'string' ? display.label.trim() : '';
+                const tags = [isPrimary ? 'Primary' : '', res].filter(Boolean).join(' · ');
+                const baseName = cleanLabel ? `Display ${index + 1} — ${cleanLabel}` : `Display ${index + 1}`;
+                return {
+                    id: String(display.id),
+                    label: `${baseName} (${tags})`,
+                    width: display.size.width,
+                    height: display.size.height,
+                    primary: isPrimary,
+                };
+            });
+            return { success: true, data: displays };
+        } catch (error) {
+            console.error('Error listing displays:', error);
+            return { success: false, data: [], error: error.message };
         }
     });
 

@@ -59,6 +59,7 @@ const DEFAULT_PREFERENCES = {
     contextFolderPath: '',
     selectedScreenshotInterval: '5',
     selectedImageQuality: 'medium',
+    selectedDisplayId: '',
     advancedMode: false,
     audioMode: 'speaker_only',
     fontSize: DEFAULT_FONT_SIZE,

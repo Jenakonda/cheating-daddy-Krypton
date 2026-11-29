@@ -60,11 +60,35 @@ function createPcmChunker(samplesPerChunk) {
     };
 }
 
-function buildManualScreenshotPrompt(responseLanguage = 'auto') {
+const QUICK_FOLLOWUP_ACTIONS = [
+    {
+        id: 'shorter',
+        label: 'Shorter',
+        instruction: 'Make your previous answer shorter and more concise (1-2 sentences or 2-3 crisp bullets).',
+    },
+    {
+        id: 'detail',
+        label: 'More detail',
+        instruction: 'Explain your previous answer in more detail with key reasoning and nuances.',
+    },
+    {
+        id: 'code',
+        label: 'Code example',
+        instruction: 'Provide a clean, practical code example illustrating your previous answer.',
+    },
+];
+
+function resolveResponseLanguageLabel(responseLanguage = 'auto') {
     const raw = typeof responseLanguage === 'string' ? responseLanguage.trim() : '';
     const base = raw ? raw.split('-')[0].toLowerCase() : 'auto';
-    const label =
-        raw && base !== 'auto' ? MANUAL_SCREENSHOT_LANGUAGE_LABELS[raw.toLowerCase()] || MANUAL_SCREENSHOT_LANGUAGE_LABELS[base] || raw : '';
+    if (!raw || base === 'auto') {
+        return '';
+    }
+    return MANUAL_SCREENSHOT_LANGUAGE_LABELS[raw.toLowerCase()] || MANUAL_SCREENSHOT_LANGUAGE_LABELS[base] || raw;
+}
+
+function buildManualScreenshotPrompt(responseLanguage = 'auto') {
+    const label = resolveResponseLanguageLabel(responseLanguage);
     const languageLine = label
         ? `Analyze the question or content on this screen and give a direct, accurate answer in ${label} (unless the question explicitly requires another language).`
         : 'Analyze the question or content on this screen and give a direct, accurate answer in the same language as the question.';
@@ -76,10 +100,49 @@ function buildManualScreenshotPrompt(responseLanguage = 'auto') {
 - If it is a general question about the page: give a concise, complete, readable answer.`;
 }
 
+function buildQuickFollowupPrompt(actionId, responseLanguage = 'auto') {
+    const action = QUICK_FOLLOWUP_ACTIONS.find(item => item.id === actionId);
+    if (!action) {
+        return '';
+    }
+    const label = resolveResponseLanguageLabel(responseLanguage);
+    return label ? `${action.instruction} Respond in ${label}.` : action.instruction;
+}
+
+function buildClipboardImagePrompt(userQuestion = '', responseLanguage = 'auto') {
+    const trimmed = String(userQuestion || '').trim();
+    if (!trimmed) {
+        return buildManualScreenshotPrompt(responseLanguage);
+    }
+    const label = resolveResponseLanguageLabel(responseLanguage);
+    if (label) {
+        return `Answer the user's request about this screenshot in ${label} (unless the task explicitly requires another language):\n\n${trimmed}`;
+    }
+    return `Analyze this screenshot and answer:\n\n${trimmed}`;
+}
+
+/** Computes a normalized 0..1 audio activity level from float PCM samples. */
+function calculateAudioLevel(float32Samples) {
+    if (!float32Samples || !float32Samples.length) {
+        return 0;
+    }
+    let sumSquares = 0;
+    for (let i = 0; i < float32Samples.length; i++) {
+        const sample = float32Samples[i];
+        sumSquares += sample * sample;
+    }
+    const rms = Math.sqrt(sumSquares / float32Samples.length);
+    return Math.min(1, rms * 6);
+}
+
 module.exports = {
     MANUAL_SCREENSHOT_LANGUAGE_LABELS,
+    QUICK_FOLLOWUP_ACTIONS,
     convertFloat32ToInt16,
     arrayBufferToBase64,
     createPcmChunker,
     buildManualScreenshotPrompt,
+    buildQuickFollowupPrompt,
+    buildClipboardImagePrompt,
+    calculateAudioLevel,
 };

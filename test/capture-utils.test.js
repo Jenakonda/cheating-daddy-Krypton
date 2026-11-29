@@ -1,7 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { arrayBufferToBase64, buildManualScreenshotPrompt, convertFloat32ToInt16, createPcmChunker } = require('../src/utils/capture-utils');
+const {
+    arrayBufferToBase64,
+    buildClipboardImagePrompt,
+    buildManualScreenshotPrompt,
+    buildQuickFollowupPrompt,
+    calculateAudioLevel,
+    convertFloat32ToInt16,
+    createPcmChunker,
+} = require('../src/utils/capture-utils');
 
 test('convertFloat32ToInt16 scales samples and clamps clipping', () => {
     const pcm = convertFloat32ToInt16(Float32Array.from([0, 1, -1, 0.5, -0.5, 2, -3]));
@@ -65,4 +73,36 @@ test('buildManualScreenshotPrompt follows the response language', () => {
     assert.match(buildManualScreenshotPrompt('PL'), /answer in Polish/);
     assert.match(buildManualScreenshotPrompt('xx'), /answer in xx/);
     assert.match(buildManualScreenshotPrompt('en'), /multiple-choice question/);
+});
+
+test('buildClipboardImagePrompt uses default screen prompt when empty or attaches user question', () => {
+    assert.equal(buildClipboardImagePrompt('', 'uk'), buildManualScreenshotPrompt('uk'));
+    assert.equal(buildClipboardImagePrompt('   ', 'auto'), buildManualScreenshotPrompt('auto'));
+
+    const withQuestionUk = buildClipboardImagePrompt('Explain step 3', 'uk');
+    assert.match(withQuestionUk, /in Ukrainian/);
+    assert.match(withQuestionUk, /Explain step 3/);
+
+    const withQuestionAuto = buildClipboardImagePrompt('What is wrong here?', 'auto');
+    assert.match(withQuestionAuto, /Analyze this screenshot and answer:/);
+    assert.match(withQuestionAuto, /What is wrong here\?/);
+});
+
+test('buildQuickFollowupPrompt formats quick follow-up instructions and language', () => {
+    assert.match(buildQuickFollowupPrompt('shorter', 'auto'), /shorter and more concise/i);
+    assert.match(buildQuickFollowupPrompt('detail', 'uk'), /more detail[\s\S]*Respond in Ukrainian\./i);
+    assert.match(buildQuickFollowupPrompt('code', 'en'), /code example[\s\S]*Respond in English\./i);
+    assert.equal(buildQuickFollowupPrompt('unknown', 'uk'), '');
+});
+
+test('calculateAudioLevel returns normalized 0..1 amplitude', () => {
+    assert.equal(calculateAudioLevel(null), 0);
+    assert.equal(calculateAudioLevel([]), 0);
+    assert.equal(calculateAudioLevel(Float32Array.from([0, 0, 0, 0])), 0);
+
+    const moderate = calculateAudioLevel(Float32Array.from([0.05, -0.05, 0.05, -0.05]));
+    assert.ok(moderate > 0 && moderate < 1);
+
+    const loud = calculateAudioLevel(Float32Array.from([0.9, -0.9, 0.9, -0.9]));
+    assert.equal(loud, 1);
 });

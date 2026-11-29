@@ -90,6 +90,8 @@ export class MainView extends LitElement {
         _cliSetupNotice: { state: true },
         _showCliHelp: { state: true },
         _cliError: { state: true },
+        _displays: { state: true },
+        _selectedDisplayId: { state: true },
     };
 
     constructor() {
@@ -156,6 +158,9 @@ export class MainView extends LitElement {
         this._pendingCliSetupRefresh = false;
         this._showCliHelp = false;
         this._cliError = '';
+        this._displays = [];
+        this._selectedDisplayId = '';
+        this._boundDisplaysChanged = () => this._refreshDisplays();
 
         this.boundKeydownHandler = this._handleKeydown.bind(this);
         this.boundFocusHandler = this._handleWindowFocus.bind(this);
@@ -226,8 +231,10 @@ export class MainView extends LitElement {
             this._selectedLanguage = prefs.selectedLanguage || this.selectedLanguage || 'auto';
             this._responseLanguage = prefs.responseLanguage || 'auto';
             this._contextFolderEnabled = prefs.contextFolderEnabled ?? true;
+            this._selectedDisplayId = prefs.selectedDisplayId || '';
 
             this.requestUpdate();
+            this._refreshDisplays();
             this._refreshCliStatus();
             this._refreshCliModels();
             this._refreshContextFolder(false);
@@ -261,6 +268,9 @@ export class MainView extends LitElement {
         document.addEventListener('keydown', this.boundKeydownHandler);
         window.addEventListener('focus', this.boundFocusHandler);
         window.addEventListener('presets-changed', this._boundPresetsChanged);
+        if (window.require) {
+            window.require('electron').ipcRenderer.on('displays-changed', this._boundDisplaysChanged);
+        }
     }
 
     disconnectedCallback() {
@@ -268,6 +278,26 @@ export class MainView extends LitElement {
         document.removeEventListener('keydown', this.boundKeydownHandler);
         window.removeEventListener('focus', this.boundFocusHandler);
         window.removeEventListener('presets-changed', this._boundPresetsChanged);
+        if (window.require) {
+            window.require('electron').ipcRenderer.removeListener('displays-changed', this._boundDisplaysChanged);
+        }
+    }
+
+    async _refreshDisplays() {
+        if (!cheatingDaddy.listDisplays) return;
+        const displays = await cheatingDaddy.listDisplays();
+        this._displays = Array.isArray(displays) ? displays : [];
+        if (this._displays.length > 0 && (!this._selectedDisplayId || !this._displays.some(d => d.id === this._selectedDisplayId))) {
+            const primary = this._displays.find(d => d.primary) || this._displays[0];
+            this._selectedDisplayId = primary?.id || '';
+        }
+        this.requestUpdate();
+    }
+
+    async _selectDisplay(displayId) {
+        this._selectedDisplayId = String(displayId || '');
+        await cheatingDaddy.switchDisplay?.(this._selectedDisplayId);
+        this.requestUpdate();
     }
 
     async _handleWindowFocus() {
@@ -1822,6 +1852,23 @@ export class MainView extends LitElement {
                     </div>
                 </div>
                 <div class="form-hint">AI replies in this language unless the task explicitly asks for another.</div>
+                ${
+                    this._displays.length > 1
+                        ? html`
+                              <div class="form-group" style="margin-top: 4px;">
+                                  <label class="form-label">Screen Display (Analyze Screen)</label>
+                                  <select .value=${this._selectedDisplayId} @change=${e => this._selectDisplay(e.target.value)}>
+                                      ${this._displays.map(
+                                          display =>
+                                              html`<option value=${display.id} ?selected=${this._selectedDisplayId === display.id}>
+                                                  ${display.label}
+                                              </option>`
+                                      )}
+                                  </select>
+                              </div>
+                          `
+                        : ''
+                }
             </div>
         `;
     }
