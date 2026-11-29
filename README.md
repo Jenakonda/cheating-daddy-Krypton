@@ -6,12 +6,12 @@
 
 **CLI & Offline Whisper Edition**
 
-A transparent real-time desktop assistant that listens, watches your screen, and answers
-using your own **Claude Pro** or **Google AI Pro** subscription, your own **API keys**, a mix of both — or fully offline.
+An open-source desktop AI assistant for meetings and study. It transcribes speech, analyzes your screen when you ask,
+and answers using your own **Claude Pro** or **Google AI Pro** subscription, your own **API keys**, a mix of both — or fully offline.
 
 [![Release](https://img.shields.io/github/v/release/Jenakonda/cheating-daddy-Modify?style=flat-square&color=8b9cff)](https://github.com/Jenakonda/cheating-daddy-Modify/releases)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-8b9cff?style=flat-square)](LICENSE)
-![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-2c2c32?style=flat-square)
+![Platform](https://img.shields.io/badge/platform-Windows-2c2c32?style=flat-square)
 ![Electron](https://img.shields.io/badge/Electron-30-2c2c32?style=flat-square&logo=electron&logoColor=white)
 
 [**Download**](https://github.com/Jenakonda/cheating-daddy-Modify/releases) ·
@@ -70,7 +70,7 @@ using your own **Claude Pro** or **Google AI Pro** subscription, your own **API 
 
 ### Option 1 — Windows installer or portable ZIP (no Node.js needed)
 
-1. Download **`Cheating-Daddy-Setup.exe`** (installer) or **`Cheating Daddy-win32-x64-*.zip`** (portable) from the [**Releases**](https://github.com/Jenakonda/cheating-daddy-Modify/releases) page.
+1. Download **`Cheating-Daddy-Setup.exe`** (installer) or **`Cheating.Daddy-win32-x64-*.zip`** (portable) from the [**Releases**](https://github.com/Jenakonda/cheating-daddy-Modify/releases) page.
 2. Run the installer, or extract the ZIP and start `Cheating Daddy.exe`.
     > First launch on an unsigned build: Windows SmartScreen → **More info** → **Run anyway**.
 3. On **Home**, pick a mode with the tabs at the top:
@@ -84,12 +84,14 @@ using your own **Claude Pro** or **Google AI Pro** subscription, your own **API 
 
 <br />
 
-**Prerequisites:** [Node.js](https://nodejs.org/) v20+ and, for CLI mode, at least one subscription CLI:
+Ready-made downloads are built for Windows only. macOS can run from source but is not tested in this fork.
+
+**Prerequisites:** [Node.js](https://nodejs.org/) v22+ and, for CLI mode, at least one subscription CLI:
 
 | CLI                                   | Install                                                                                                     |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | **Claude Code** (Claude Pro / Max)    | `irm https://claude.ai/install.ps1 \| iex` or `npm install -g @anthropic-ai/claude-code`, then run `claude` |
-| **Antigravity `agy`** (Google AI Pro) | `irm https://antigravity.google/cli/install.ps1 \| iex`, then run `agy` (macOS / Linux: `install.sh`)       |
+| **Antigravity `agy`** (Google AI Pro) | `irm https://antigravity.google/cli/install.ps1 \| iex`, then run `agy` (macOS: `install.sh`)               |
 
 ```bash
 git clone https://github.com/Jenakonda/cheating-daddy-Modify.git
@@ -142,7 +144,7 @@ Switch modes with the tabs at the top of **Home**.
 
 ## 🎙️ Offline voice transcription
 
-Verified `whisper.cpp` binaries and quantized models (`small-q5_1`, `base-q5_1`, `large-v3-turbo-q5_0`, …) are downloaded automatically on first launch. Vulkan GPU acceleration is enabled on supported Windows GPUs and falls back to CPU (`-ng`) if GPU initialization fails.
+Verified `whisper.cpp` binaries and quantized models (`small-q5_1`, `base-q5_1`, `large-v3-turbo-q5_0`, …) are downloaded automatically when you start your first session. Vulkan GPU acceleration is enabled on supported Windows GPUs and falls back to CPU (`-ng`) if GPU initialization fails.
 
 | Audio input mode        | Captures                                                                                                                                                                  |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -154,7 +156,7 @@ Verified `whisper.cpp` binaries and quantized models (`small-q5_1`, `base-q5_1`,
 
 ## 📂 Context folder
 
-Drop files into the context folder right from **Home** or **AI Context**.
+Drop files into the context folder right from **Home** or **AI Customization**.
 
 - **Formats:** `.pptx` (slides + speaker notes), `.odp`, `.pdf` (per page, Unicode-safe), `.docx`, `.odt`, `.rtf`, `.xlsx`, `.html`, `.md`, `.txt`, `.csv`, `.json`, `.yaml` and source code.
 - **Full** (≤ 24,000 chars): everything is loaded into the session context. Works in CLI and API modes.
@@ -166,7 +168,7 @@ Drop files into the context folder right from **Home** or **AI Context**.
 
 All shortcuts are global. To change one, click its field in **Settings** and press the new combination (<kbd>Esc</kbd> cancels). Duplicates, and combinations taken by the system or another app, are flagged under the field. Letters and punctuation are recorded by key position, so recording also works with the Ukrainian layout.
 
-| Action                             | Windows / Linux                                                  | macOS                                                         |
+| Action                             | Windows                                                          | macOS                                                         |
 | ---------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------- |
 | Start session / **Analyze screen** | <kbd>Ctrl</kbd> + <kbd>Enter</kbd>                               | <kbd>⌘</kbd> + <kbd>Enter</kbd>                               |
 | Pause / resume listening           | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd>                | <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd>                |
@@ -187,9 +189,8 @@ Preferences, credentials, session history, downloaded binaries and models, and t
 | ----------- | ----------------------------------------------------- |
 | **Windows** | `%APPDATA%\cheating-daddy-config`                     |
 | **macOS**   | `~/Library/Application Support/cheating-daddy-config` |
-| **Linux**   | `~/.config/cheating-daddy-config`                     |
 
-API keys, including backup keys, are stored encrypted with your operating system (Windows DPAPI, macOS Keychain, Linux keyring) when it is available. History and diagnostic logs are **not** encrypted. The logs contain recognised speech and answers (for Gemini Live also the received messages with reply audio); clear them under **Settings → Data and storage**. Automatic deletion applies to history only. Nothing personal is ever committed to this repository. Local mode keeps transcription and the language model entirely on-device.
+API keys, including backup keys, are stored encrypted with your operating system (Windows DPAPI, macOS Keychain) when it is available. History and diagnostic logs are **not** encrypted. The logs contain recognised speech and answers (for Gemini Live also the received messages with reply audio); clear them under **Settings → Data and storage**. Automatic deletion applies to history only. Nothing personal is ever committed to this repository. Local mode keeps transcription and the language model entirely on-device.
 
 <br />
 
@@ -203,7 +204,7 @@ src/
 ├── index.js              Electron main process
 ├── components/
 │   ├── app/              app shell: sidebar, window controls, live bar
-│   └── views/            Home, Assistant, Settings, History, Help, Onboarding
+│   └── views/            Home, Assistant, AI Customization, Settings, History, Help, Onboarding
 ├── renderer/             capture, provider start-up, storage bridge, themes
 └── utils/                CLI runners, Gemini and Groq, mode routing, Whisper STT, context folder
 ```
