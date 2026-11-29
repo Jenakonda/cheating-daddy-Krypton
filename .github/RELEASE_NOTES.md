@@ -1,14 +1,21 @@
-## Cheating Daddy 0.12.2 — Sessions start again after a network drop
+## Cheating Daddy 0.13.0 — Paste screenshots, pause listening, choose the monitor
+
+### New
+
+- **Paste a screenshot** with `Ctrl+V` (for example after `Win+Shift+S`). A preview appears: press Enter to analyze it, or type a question first.
+- **Choose the monitor** that Analyze Screen sees. The selector appears on Home and in the session bar when two or more monitors are connected, and switching does not restart audio.
+- **Pause listening** with the **Listen / Paused** button or `Ctrl+Shift+M`. While paused, no audio goes to transcription or to the AI. A small meter shows the sound level.
+- **Shorter**, **More detail** and **Code example** buttons under the answer.
+- **Copy** button on every code block.
 
 ### Fixed
 
-- **API and Mixed sessions stopped starting** after the internet connection was lost for a moment (or the computer slept). The attempt to reconnect to Gemini never ended, so every later **Start Session** failed until the app was restarted. A connection that cannot be opened now fails, after 15 seconds at the latest.
-- The app says **"Cannot reach Google. Check your internet connection and try again."** instead of failing silently, and the next start works.
-- If reconnecting fails during a session, you are told and can start a new one.
+- Keyboard shortcuts can be recorded with `Enter`, numpad keys, `F1`–`F24` and punctuation, also with the Ukrainian layout.
+- A combination that is already in use can be reassigned: shortcuts are suspended while you record one. `Esc` cancels, and duplicates or combinations taken by another app are shown under the field.
 
-If the connection is gone for more than a few seconds, the current session still ends: start it again once you are back online.
+### Known limitation
 
-Version [0.12.0](https://github.com/Jenakonda/cheating-daddy-Modify/releases/tag/v0.12.0) introduced Mixed mode, backup API keys and Gemini model choice.
+In API mode (and Mixed mode with typed input on the API) the follow-up buttons do not know about screen analysis answers.
 
 ### Install
 
