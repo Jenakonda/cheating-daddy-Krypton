@@ -42,12 +42,16 @@ using your own **Claude Pro** or **Google AI Pro** subscription, your own **API 
 | 📂 **Context folder**       | Drop slides, PDFs, docs and notes — answers are grounded in your own material.                                              |
 | 🎯 **Presets**              | Job interview, exam, meeting, sales call, presentation, negotiation — plus your own custom presets with saved instructions. |
 | 📝 **Live transcript**      | See what was heard (You / Speaker). Fix a misheard word with **Edit**, or send a line to the AI with **Ask**.               |
-| 📋 **Copy & export**        | Copy any answer, or export a whole session from History as a Markdown file.                                                 |
+| 📋 **Copy & export**        | Copy any answer or a single code block, or export a whole session from History as a Markdown file.                          |
+| ✂️ **Quick follow-ups**     | **Shorter**, **More detail** and **Code example** buttons refine the latest answer without typing.                          |
+| 🖼️ **Paste a screenshot**   | `Ctrl+V` attaches a picture from the clipboard; press Enter, or add a question first.                                       |
+| 🖥️ **Monitor choice**       | With two or more monitors, choose which one **Analyze Screen** sees, even during a session.                                 |
+| ⏸️ **Pause listening**      | Stop sending audio with one button or shortcut; a small level meter shows that sound is coming in.                          |
 | 🟢 **Subscription status**  | A status dot on the provider pill shows whether Claude or Gemini is working, rate-limited or needs sign-in.                 |
 | 🗂️ **Data control**         | See what is stored and how big it is, clear it by category, and auto-delete old history after 7, 30 or 90 days.             |
 | 🌍 **Multilingual**         | Auto-detect speech language; pick the response language (including Ukrainian).                                              |
 | 🎤 **Better recognition**   | Switch to the Large v3 Turbo model for non-English speech and add vocabulary hints for names and terms.                     |
-| ⌨️ **Keyboard-first**       | Every action has a customizable global shortcut.                                                                            |
+| ⌨️ **Keyboard-first**       | Global shortcuts you can rebind in Settings.                                                                                |
 
 <br />
 
@@ -127,6 +131,15 @@ Switch modes with the tabs at the top of **Home**.
 
 <br />
 
+## 🧰 During a session
+
+- **Pause.** **Listen** in the top bar (or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd>) switches to **Paused**: no audio goes to transcription or to the AI until you resume. The audio devices stay open. Typing, **Analyze Screen** and paste keep working.
+- **Paste a screenshot.** Copy a region (on Windows <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd>), then press <kbd>Ctrl</kbd> + <kbd>V</kbd> in the session. A preview appears: <kbd>Enter</kbd> analyzes it, typed text is added as your question, **×** removes it.
+- **Choose the monitor.** With two or more monitors, a selector appears on Home and in the top bar. Switching does not restart audio.
+- **Refine an answer.** The follow-up buttons ask in your response language. In **API** mode (and in **Mixed** mode with typed input on the API) typed messages do not include screen analysis answers, so the buttons cannot refine those.
+
+<br />
+
 ## 🎙️ Offline voice transcription
 
 Verified `whisper.cpp` binaries and quantized models (`small-q5_1`, `base-q5_1`, `large-v3-turbo-q5_0`, …) are downloaded automatically on first launch. Vulkan GPU acceleration is enabled on supported Windows GPUs and falls back to CPU (`-ng`) if GPU initialization fails.
@@ -151,11 +164,12 @@ Drop files into the context folder right from **Home** or **AI Context**.
 
 ## ⌨️ Keyboard shortcuts
 
-All shortcuts are global and can be rebound in **Settings**.
+All shortcuts are global. To change one, click its field in **Settings** and press the new combination (<kbd>Esc</kbd> cancels). Duplicates, and combinations taken by the system or another app, are flagged under the field. Letters and punctuation are recorded by key position, so recording also works with the Ukrainian layout.
 
 | Action                             | Windows / Linux                                                  | macOS                                                         |
 | ---------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------- |
 | Start session / **Analyze screen** | <kbd>Ctrl</kbd> + <kbd>Enter</kbd>                               | <kbd>⌘</kbd> + <kbd>Enter</kbd>                               |
+| Pause / resume listening           | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd>                | <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd>                |
 | Toggle click-through               | <kbd>Ctrl</kbd> + <kbd>M</kbd>                                   | <kbd>⌘</kbd> + <kbd>M</kbd>                                   |
 | Show / hide window                 | <kbd>Ctrl</kbd> + <kbd>\\</kbd>                                  | <kbd>⌘</kbd> + <kbd>\\</kbd>                                  |
 | Previous / next response           | <kbd>Ctrl</kbd> + <kbd>[</kbd> / <kbd>]</kbd>                    | <kbd>⌘</kbd> + <kbd>[</kbd> / <kbd>]</kbd>                    |
