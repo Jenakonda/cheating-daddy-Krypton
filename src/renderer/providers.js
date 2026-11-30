@@ -3,7 +3,7 @@ const { ipcRenderer } = require('electron');
 const { storage, loadPreferencesCache } = require('./storage');
 
 // The main process reads the saved keys itself, including the backup ones
-async function initializeGemini(profile = 'interview', language = 'en-US') {
+async function initializeGemini(profile = 'interview', language = 'auto') {
     const prefs = await storage.getPreferences();
     const result = await ipcRenderer.invoke('initialize-gemini', prefs.customPrompt || '', profile, language);
     window.cheatingDaddy.setStatus(result.success ? 'Live' : 'error');

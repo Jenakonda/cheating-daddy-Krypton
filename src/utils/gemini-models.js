@@ -29,7 +29,8 @@ function sanitizeModelId(value, fallback) {
 /**
  * API version and setup config for a Live session. Models differ in what they accept:
  * only the 2.5 native audio models take the proactivity option (newer ones have it built in or not at all).
- * Native audio models pick the language themselves, so no language code is sent.
+ * Native audio models pick the language of their replies themselves, so no speech config is sent; what they
+ * hear is hinted separately (transcription-hints.js).
  *
  * With resumption on, Google sends handles during the session; passing the last one to a new connection
  * continues the same conversation.

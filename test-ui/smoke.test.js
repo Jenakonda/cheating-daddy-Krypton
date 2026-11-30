@@ -250,6 +250,29 @@ test('the Gemini models for a personal API key can be chosen on Home', { timeout
         await app.evaluate(`(() => { const i = ${input}; i.value = 'gemini-9-test'; i.dispatchEvent(new Event('input')); })()`);
         await waitFor(async () => (await config()).geminiModel === 'gemini-9-test', { label: 'the custom id to be saved' });
 
+        // Gemini Live and Whisper share the vocabulary list, which is shown once wherever it is used
+        const vocabulary = `${view}.shadowRoot.querySelectorAll('[data-field="speech-vocabulary"]')`;
+        const fieldsIn = (mode, voice) =>
+            app.evaluate(`(async () => {
+                const mv = ${view};
+                mv._mode = '${mode}';
+                mv._mixedRoutes = { voice: '${voice}', screen: 'byok', text: 'cli' };
+                mv.requestUpdate();
+                await mv.updateComplete;
+                return ${vocabulary}.length;
+            })()`);
+        assert.equal(await fieldsIn('mixed', 'byok'), 1);
+        assert.equal(await fieldsIn('mixed', 'cli'), 1);
+        assert.equal(await fieldsIn('byok', 'byok'), 1);
+        await app.evaluate(`(() => {
+            const field = ${vocabulary}[0].querySelector('textarea');
+            field.value = 'SQL, terabyte';
+            field.dispatchEvent(new Event('input'));
+        })()`);
+        await waitFor(async () => (await app.evaluate('cheatingDaddy.storage.getPreferences()')).speechVocabulary === 'SQL, terabyte', {
+            label: 'the vocabulary to be saved',
+        });
+
         // Without a key the model list explains what is missing instead of calling Google
         const listing = await app.evaluate('cheatingDaddy.listGeminiModels()');
         assert.equal(listing.success, false);

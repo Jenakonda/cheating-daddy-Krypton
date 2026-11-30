@@ -1153,6 +1153,14 @@ export class MainView extends LitElement {
                             answers and the limit stays at 24,000.
                         </div>
                     </div>
+
+                    ${
+                        this._mode === 'byok' || this._mixedRoutes.voice === 'byok'
+                            ? this._renderVocabularyField(
+                                  'Separate words with commas. Gemini Live receives them and the Speech Language from Settings as recognition hints.'
+                              )
+                            : ''
+                    }
                 </div>
             </details>
 
@@ -1364,7 +1372,14 @@ export class MainView extends LitElement {
                       `
                     : ''
             }
-            <div class="form-group">
+            ${this._renderVocabularyField('Helps Whisper spell names and terms correctly. Keep it short and use only words you really expect.')}
+        `;
+    }
+
+    // One saved list, used by Whisper and by Gemini Live
+    _renderVocabularyField(hint) {
+        return html`
+            <div class="form-group" data-field="speech-vocabulary">
                 <label class="form-label">Vocabulary hints (optional)</label>
                 <textarea
                     rows="2"
@@ -1373,7 +1388,7 @@ export class MainView extends LitElement {
                     .value=${this._speechVocabulary}
                     @input=${e => this._saveSpeechVocabulary(e.target.value)}
                 ></textarea>
-                <div class="form-hint">Helps Whisper spell names and terms correctly. Keep it short and use only words you really expect.</div>
+                <div class="form-hint">${hint}</div>
             </div>
         `;
     }

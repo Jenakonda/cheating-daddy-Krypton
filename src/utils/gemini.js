@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { GoogleGenAI } = require('@google/genai');
+const { buildTranscriptionHints, addTranscriptionHints } = require('./transcription-hints');
 const { BrowserWindow, ipcMain } = require('electron');
 const { spawn } = require('child_process');
 const { saveDebugAudio } = require('../audioUtils');
@@ -683,7 +684,7 @@ function answerLiveToolCalls(session, folder, calls) {
     }
 }
 
-async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'interview', language = 'en-US', isReconnect = false) {
+async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'interview', language = 'auto', isReconnect = false) {
     if (isInitializingSession) {
         console.log('Session initialization already in progress');
         lastInitError = 'A Gemini connection is still starting. Try again in a moment.';
@@ -707,6 +708,7 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
             resumeHandle: '',
             resumption: true,
             contextSearch: true,
+            speechHints: true,
         };
         reconnectAttempts = 0;
     }
@@ -740,6 +742,13 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
             apiKey: apiKey,
             httpOptions: { apiVersion: liveOptions.apiVersion },
         });
+        // The Speech Language setting and the vocabulary hints help Live write down what it hears
+        const speechHints =
+            sessionParams?.speechHints !== false ? buildTranscriptionHints({ language, vocabulary: getPreferences().speechVocabulary }) : null;
+        const hintsSent = addTranscriptionHints(client, speechHints);
+        if (hintsSent) {
+            logTransportEvent('gemini.live.speech-hints', { languageCodes: speechHints.languageCodes || [] });
+        }
         const appCallbacks = {
             onopen: function () {
                 openedAt = Date.now();
@@ -873,6 +882,16 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
                 // A model that refuses the search function still works with the file list and typed excerpts
                 if (sessionParams && setup.searchTool && !setupDone && /function|tool|behavior/i.test(e.reason || '')) {
                     sessionParams.contextSearch = false;
+                    attemptReconnect();
+                    return;
+                }
+
+                // A model that refuses the speech hints still recognises speech without them
+                const refusedHints =
+                    /language|vocabulary|transcription/i.test(e.reason || '') || (!usedHandle && /invalid[ _]argument/i.test(e.reason || ''));
+                if (sessionParams && hintsSent && !setupDone && refusedHints) {
+                    sessionParams.speechHints = false;
+                    sendToRenderer('update-status', 'Gemini refused the speech hints, connecting without them...');
                     attemptReconnect();
                     return;
                 }
@@ -1301,7 +1320,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
     // Store the geminiSessionRef globally for reconnection access
     global.geminiSessionRef = geminiSessionRef;
 
-    ipcMain.handle('initialize-gemini', async (event, customPrompt, profile = 'interview', language = 'en-US') => {
+    ipcMain.handle('initialize-gemini', async (event, customPrompt, profile = 'interview', language = 'auto') => {
         audioCapturePaused = false;
         currentProviderMode = 'byok';
         const { session, error } = await startLiveSession(customPrompt, profile, language);
@@ -1349,7 +1368,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
         }
 
         if (needs.live) {
-            const { session, error } = await startLiveSession(customPrompt, profile, safeOptions.language || 'en-US');
+            const { session, error } = await startLiveSession(customPrompt, profile, language);
             if (!session) {
                 return fail(error);
             }

@@ -49,6 +49,7 @@ Module._load = function (request, ...rest) {
             GoogleGenAI: class {
                 constructor({ apiKey }) {
                     this.live = {
+                        webSocketFactory: { create: sink => ({ send: sink }) },
                         connect: async ({ callbacks, config }) => {
                             if (offline) {
                                 callbacks.onerror({ message: 'getaddrinfo ENOTFOUND generativelanguage.googleapis.com' });
@@ -59,6 +60,11 @@ Module._load = function (request, ...rest) {
                             session.toolResponses = [];
                             session.sendToolResponse = response => session.toolResponses.push(response);
                             session.close = async () => callbacks.onclose({ reason: '' });
+                            // The setup message goes through the socket, as in the real SDK
+                            const socket = this.live.webSocketFactory.create(message => {
+                                session.transcription = JSON.parse(message).setup.inputAudioTranscription;
+                            });
+                            socket.send(JSON.stringify({ setup: { inputAudioTranscription: {} } }));
                             connections.push(session);
                             callbacks.onopen();
                             return session;
@@ -251,6 +257,35 @@ test('closing the session while it is reconnecting leaves no connection behind',
     await new Promise(resolve => setTimeout(resolve, 2500));
     assert.equal(connections.length, 1);
     assert.equal(sessionRef.current, null);
+});
+
+test('Gemini Live is told the speech language and vocabulary, and works without them if it refuses', async () => {
+    storage.updatePreference('speechVocabulary', 'terabyte, SQL');
+    connections.length = 0;
+    await invoke('initialize-gemini', '', 'interview', 'uk-UA');
+    assert.deepEqual(connections[0].transcription, { languageCodes: ['uk-UA'], customVocabulary: ['terabyte', 'SQL'] });
+    await invoke('close-session');
+
+    // A Mixed session passes the language on too; Auto-detect sends none
+    storage.updatePreference('speechVocabulary', '');
+    storage.updatePreference('mixedRoutes', { voice: 'byok', screen: 'cli', text: 'cli' });
+    await invoke('initialize-mixed', { language: 'uk-UA' });
+    assert.deepEqual(connections.at(-1).transcription, { languageCodes: ['uk-UA'] });
+    await invoke('close-session');
+    await invoke('initialize-gemini', '', 'interview', 'auto');
+    assert.deepEqual(connections.at(-1).transcription, {});
+    await invoke('close-session');
+
+    for (const reason of ["Invalid value at 'setup.input_audio_transcription.language_codes'", 'Request contains an invalid argument.']) {
+        reset();
+        connections.length = 0;
+        await invoke('initialize-gemini', '', 'interview', 'uk-UA');
+        connections[0].callbacks.onclose({ reason });
+        const second = await waitForConnections(2);
+        assert.deepEqual(second.transcription, {}, reason);
+        assert.ok(sent.some(args => args[0] === 'update-status' && args[1].includes('speech hints')));
+        await invoke('close-session');
+    }
 });
 
 test('screen analysis over the API follows the preset, the custom instructions and the context folder', async () => {
