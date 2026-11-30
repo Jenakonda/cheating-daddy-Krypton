@@ -30,28 +30,28 @@ and answers using your own **Claude Pro** or **Google AI Pro** subscription, you
 
 ## ✨ Features
 
-|                             |                                                                                                                             |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 🖥️ **Transparent overlay**  | Always-on-top window with content protection — hidden from screen shares and screenshots on Windows.                        |
-| 🎙️ **Local voice-to-text**  | `whisper.cpp` with Vulkan GPU acceleration and a safe CPU fallback. No STT API keys.                                        |
-| 🧠 **Bring your own AI**    | Claude Code CLI, Google Antigravity CLI (`agy`), Gemini / Groq keys, or a local GGUF model.                                 |
-| 🔀 **Mixed mode**           | Choose per task: for example voice over Gemini Live and screen analysis through your CLI subscription.                      |
-| 🔑 **Backup API keys**      | Add any number of Gemini and Groq keys; the next one takes over when a key is rate-limited or rejected.                     |
-| 🎛️ **Model choice**         | Pick the Gemini models yourself, type any model ID, or load the list your key can use.                                      |
-| 🔁 **Live provider switch** | Swap between Claude and Gemini mid-session with context preserved, plus auto-fallback on rate limits.                       |
-| 📂 **Context folder**       | Drop slides, PDFs, docs and notes — answers are grounded in your own material.                                              |
-| 🎯 **Presets**              | Job interview, exam, meeting, sales call, presentation, negotiation — plus your own custom presets with saved instructions. |
-| 📝 **Live transcript**      | See what was heard (You / Speaker). Fix a misheard word with **Edit**, or send a line to the AI with **Ask**.               |
-| 📋 **Copy & export**        | Copy any answer or a single code block, or export a whole session from History as a Markdown file.                          |
-| ✂️ **Quick follow-ups**     | **Shorter**, **More detail** and **Code example** buttons refine the latest answer without typing.                          |
-| 🖼️ **Paste a screenshot**   | `Ctrl+V` attaches a picture from the clipboard; press Enter, or add a question first.                                       |
-| 🖥️ **Monitor choice**       | With two or more monitors, choose which one **Analyze Screen** sees, even during a session.                                 |
-| ⏸️ **Pause listening**      | Stop sending audio with one button or shortcut; a small level meter shows that sound is coming in.                          |
-| 🟢 **Subscription status**  | A status dot on the provider pill shows whether Claude or Gemini is working, rate-limited or needs sign-in.                 |
-| 🗂️ **Data control**         | See what is stored and how big it is, clear it by category, and auto-delete old history after 7, 30 or 90 days.             |
-| 🌍 **Multilingual**         | Auto-detect speech language; pick the response language (including Ukrainian).                                              |
-| 🎤 **Better recognition**   | Switch to the Large v3 Turbo model for non-English speech and add vocabulary hints for names and terms.                     |
-| ⌨️ **Keyboard-first**       | Global shortcuts you can rebind in Settings.                                                                                |
+|                             |                                                                                                                                 |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 🖥️ **Transparent overlay**  | Always-on-top window with content protection — hidden from screen shares and screenshots on Windows.                            |
+| 🎙️ **Local voice-to-text**  | `whisper.cpp` with Vulkan GPU acceleration and a safe CPU fallback. No STT API keys.                                            |
+| 🧠 **Bring your own AI**    | Claude Code CLI, Google Antigravity CLI (`agy`), Gemini / Groq keys, or a local GGUF model.                                     |
+| 🔀 **Mixed mode**           | Choose per task: for example voice over Gemini Live and screen analysis through your CLI subscription.                          |
+| 🔑 **Backup API keys**      | Add any number of Gemini and Groq keys; the next one takes over when a key is rate-limited or rejected.                         |
+| 🎛️ **Model choice**         | Pick the Gemini models yourself, type any model ID, or load the list your key can use.                                          |
+| 🔁 **Live provider switch** | Swap between Claude and Gemini mid-session with context preserved, plus auto-fallback on rate limits.                           |
+| 📂 **Context folder**       | Drop slides, PDFs, docs and notes — answers are grounded in your own material.                                                  |
+| 🎯 **Presets**              | Job interview, exam, meeting, sales call, presentation, negotiation — plus your own custom presets with saved instructions.     |
+| 📝 **Live transcript**      | See what was heard (You / Speaker) in CLI (with Whisper) and Local sessions. Fix a word with **Edit**, or send it with **Ask**. |
+| 📋 **Copy & export**        | Copy any answer or a single code block, or export a whole session from History as a Markdown file.                              |
+| ✂️ **Quick follow-ups**     | **Shorter**, **More detail** and **Code example** buttons refine the latest answer without typing.                              |
+| 🖼️ **Paste a screenshot**   | `Ctrl+V` attaches a picture from the clipboard; press Enter, or add a question first.                                           |
+| 🖥️ **Monitor choice**       | With two or more monitors, choose which one **Analyze Screen** sees, even during a session.                                     |
+| ⏸️ **Pause listening**      | Stop sending audio with one button or shortcut; a small level meter shows that sound is coming in.                              |
+| 🟢 **Subscription status**  | A status dot on the provider pill shows whether Claude or Gemini is working, rate-limited or needs sign-in.                     |
+| 🗂️ **Data control**         | See what is stored and how big it is, clear it by category, and auto-delete old history after 7, 30 or 90 days.                 |
+| 🌍 **Multilingual**         | Auto-detect speech language; pick the response language (including Ukrainian).                                                  |
+| 🎤 **Better recognition**   | Switch to the Large v3 Turbo model for non-English speech and add vocabulary hints for names and terms.                         |
+| ⌨️ **Keyboard-first**       | Global shortcuts you can rebind in Settings.                                                                                    |
 
 <br />
 
@@ -135,6 +135,7 @@ Switch modes with the tabs at the top of **Home**.
 
 ## 🧰 During a session
 
+- **Speaking during an answer.** In **CLI** and **Local** modes, what is said while an answer is being generated is sent to the model as one message right after it.
 - **Pause.** **Listen** in the top bar (or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd>) switches to **Paused**: no audio goes to transcription or to the AI until you resume. The audio devices stay open. Typing, **Analyze Screen** and paste keep working.
 - **Paste a screenshot.** Copy a region (on Windows <kbd>Win</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd>), then press <kbd>Ctrl</kbd> + <kbd>V</kbd> in the session. A preview appears: <kbd>Enter</kbd> analyzes it, typed text is added as your question, **×** removes it.
 - **Choose the monitor.** With two or more monitors, a selector appears on Home and in the top bar. Switching does not restart audio.
@@ -159,8 +160,9 @@ Verified `whisper.cpp` binaries and quantized models (`small-q5_1`, `base-q5_1`,
 Drop files into the context folder right from **Home** or **AI Customization**.
 
 - **Formats:** `.pptx` (slides + speaker notes), `.odp`, `.pdf` (per page, Unicode-safe), `.docx`, `.odt`, `.rtf`, `.xlsx`, `.html`, `.md`, `.txt`, `.csv`, `.json`, `.yaml` and source code.
-- **Full** (≤ 24,000 chars): everything is loaded into the session context. Works in CLI and API modes.
-- **Smart search** (> 24,000 chars): a compact catalog goes into the prompt and, in **CLI** mode, the top 5 matching chunks (`[Context: file · Slide/Page]`) are attached to each typed or spoken question. API mode only gets the catalog, so keep the folder within the Full limit if you use Gemini Live. Local mode switches to the catalog above 10,000 chars.
+- **Full** (up to 24,000 chars): everything is loaded into the session context, in CLI and API modes. For Gemini over the API you can raise the limit to 60,000 or 100,000 under **Home → Gemini**; a larger context uses more of your quota. With a Groq key, Groq answers and the limit stays at 24,000.
+- **Smart search** (over the limit): a compact catalog goes into the prompt, and the best matching chunks (`[Context: file · Slide/Page]`) are attached to typed and spoken questions in CLI mode, to typed questions over the API, and to everything you ask Groq by text or voice. For spoken questions **Gemini Live** searches the folder itself with a function call. Screen analysis gets only the catalog. The search matches words rather than meaning, so use the terms of your files.
+- **Local mode** switches to the catalog above 10,000 chars.
 
 <br />
 
@@ -190,7 +192,7 @@ Preferences, credentials, session history, downloaded binaries and models, and t
 | **Windows** | `%APPDATA%\cheating-daddy-config`                     |
 | **macOS**   | `~/Library/Application Support/cheating-daddy-config` |
 
-API keys, including backup keys, are stored encrypted with your operating system (Windows DPAPI, macOS Keychain) when it is available. History and diagnostic logs are **not** encrypted. The logs contain recognised speech and answers (for Gemini Live also the received messages with reply audio); clear them under **Settings → Data and storage**. Automatic deletion applies to history only. Nothing personal is ever committed to this repository. Local mode keeps transcription and the language model entirely on-device.
+API keys, including backup keys, are stored encrypted with your operating system (Windows DPAPI, macOS Keychain) when it is available. If a settings file is damaged, it is kept with `.damaged-<time>` added to its name and replaced with defaults; nothing else is deleted. History and diagnostic logs are **not** encrypted. The logs contain recognised speech and answers (for Gemini Live also the received messages with reply audio); clear them under **Settings → Data and storage**. Automatic deletion applies to history only. Nothing personal is ever committed to this repository. Local mode keeps transcription and the language model entirely on-device.
 
 <br />
 
