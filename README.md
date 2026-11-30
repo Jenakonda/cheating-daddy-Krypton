@@ -127,6 +127,7 @@ Switch modes with the tabs at the top of **Home**.
 **API and Mixed modes**
 
 - **Models.** The defaults are `gemini-3.8-live` (voice) and `gemini-3.8-flash` (screen analysis). Google retires models from time to time: choose another one on Home. A busy screen analysis model is retried and then replaced by a backup model, and the answer says so.
+- **Speech recognition.** Gemini Live receives the **Speech Language** from Settings and your **Vocabulary hints** (**Home → Gemini**, separated by commas). Google treats them as hints, so a phrase, especially a short one, can still be written in another language. **Auto-detect** sends no language.
 - **Backup keys.** Press **+ Add backup key** under Gemini or Groq. Google counts Gemini limits per project, so keys from the same project share one quota.
 - **Long sessions.** A dropped Gemini Live connection is reconnected and the conversation resumed.
 - **Mixed mode context.** The CLI receives what the API answered. Gemini Live does not hear about CLI answers to spoken questions, and learns a screen analysis answer only with your next typed message.
