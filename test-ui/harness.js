@@ -37,6 +37,30 @@ async function waitFor(check, { timeoutMs = 60000, intervalMs = 400, label = 'co
     throw new Error(`Timed out waiting for ${label}${lastError ? ` (${lastError.message})` : ''}`);
 }
 
+/**
+ * The environment of the app under test: the fake profile instead of the developer's folders, and no installed
+ * CLIs. A real CLI would use the developer's account, and `agy` starts its own updater, which can leave a
+ * terminal window with an error behind when the test closes the app.
+ */
+function isolatedEnvironment(profileDir, source = process.env) {
+    const env = { ...source };
+    delete env.ELECTRON_RUN_AS_NODE;
+    env.USERPROFILE = profileDir;
+    env.HOME = profileDir;
+    env.APPDATA = path.join(profileDir, 'AppData', 'Roaming');
+    env.LOCALAPPDATA = path.join(profileDir, 'AppData', 'Local');
+
+    // Windows spells the variable "Path"
+    const pathKey = Object.keys(env).find(key => key.toUpperCase() === 'PATH') || 'PATH';
+    const holdsCli = folder =>
+        ['claude', 'agy', 'gemini'].some(name => ['', '.exe', '.cmd', '.bat'].some(ext => fs.existsSync(path.join(folder, name + ext))));
+    env[pathKey] = String(env[pathKey] || '')
+        .split(path.delimiter)
+        .filter(folder => folder && !holdsCli(folder))
+        .join(path.delimiter);
+    return env;
+}
+
 /** Writes files into the fake profile before the app starts. Paths are relative to the config folder. */
 function seedConfig(profileDir, files) {
     const configDir = path.join(profileDir, 'AppData', 'Roaming', 'cheating-daddy-config');
@@ -52,11 +76,11 @@ async function startApp({ seed = null } = {}) {
     if (seed) seedConfig(profileDir, seed);
     // Without this folder, PowerShell started by the app writes its cache into the project directory
     fs.mkdirSync(path.join(profileDir, 'AppData', 'Local'), { recursive: true });
+    fs.mkdirSync(path.join(profileDir, 'AppData', 'Roaming'), { recursive: true });
 
     const port = await getFreePort();
     const electronPath = require('electron');
-    const env = { ...process.env, USERPROFILE: profileDir, HOME: profileDir };
-    delete env.ELECTRON_RUN_AS_NODE;
+    const env = isolatedEnvironment(profileDir);
 
     const logs = [];
     const child = spawn(electronPath, ['.', `--remote-debugging-port=${port}`, `--user-data-dir=${path.join(profileDir, 'electron-data')}`], {
@@ -157,4 +181,4 @@ async function startApp({ seed = null } = {}) {
     };
 }
 
-module.exports = { startApp, waitFor, sleep };
+module.exports = { startApp, waitFor, sleep, isolatedEnvironment };
