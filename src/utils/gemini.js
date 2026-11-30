@@ -8,8 +8,10 @@ const { getSystemPrompt } = require('./prompts');
 const { getProviderKeys, incrementCharUsage, getConfig, getDefaultContextDir, getPreferences } = require('../storage');
 const { isKeyError, createKeyRing } = require('./api-keys');
 const { normalizeMixedRoutes, resolveProvider, getMixedRequirements } = require('./routing');
-const { loadContextFolder } = require('./context-folder');
+const { DEFAULT_INLINE_CHAR_LIMIT, loadContextFolder } = require('./context-folder');
+const { CONTEXT_SEARCH_TOOL, GROQ_SEARCH_OPTIONS, sanitizeApiContextLimit, withExcerpts, answerToolCall } = require('./api-context');
 const { createLineSplitter } = require('./sse');
+const { createIdleTimeout } = require('./idle-timeout');
 const { SCREEN_QUESTION, createScreenMemory, withScreenContext } = require('./screen-followup');
 const {
     DEFAULT_GEMINI_MODEL,
@@ -77,7 +79,17 @@ let isInitializingSession = false;
 let lastInitError = '';
 let lastInitKeyError = false;
 let liveStream = '';
+// A question typed into Gemini Live is not transcribed: it is kept here to be saved with its answer
+let typedQuestion = ''; // sent, the answer has not started
+let answeringTypedQuestion = ''; // the answer being received is for this one
+// Where the current Live turn stands
+let heardAtAnswerStart = 0; // length of the transcription when the answer began
+let answerInterrupted = false;
+let answerClosed = false; // saved on generationComplete, so the turnComplete that follows must not clear again
+// Instructions for Gemini requests over HTTP and for Groq, and the context folder as each API provider has it
 let currentSystemPrompt = null;
+let currentGroqPrompt = null;
+let apiFolders = { live: null, gemini: null, groq: null };
 
 function formatSpeakerResults(results) {
     let text = '';
@@ -131,11 +143,37 @@ function buildContextMessage() {
     return `Session reconnected. Here's the conversation so far:\n\n${contextLines.join('\n\n')}\n\nContinue from here.`;
 }
 
+function resetLiveTurn() {
+    heardAtAnswerStart = 0;
+    answerInterrupted = false;
+    answerClosed = false;
+}
+
+/** Saves the Live answer with its question. */
+function closeLiveAnswer() {
+    // An answer that was cut off leaves what was said after it began: that is the next question
+    const heard = answerInterrupted ? currentTranscription.slice(0, heardAtAnswerStart) : currentTranscription;
+    const next = answerInterrupted ? currentTranscription.slice(heardAtAnswerStart) : '';
+    const question = answeringTypedQuestion || heard.trim();
+    if (question && !hasGroqKey() && messageBuffer.trim() !== '') {
+        saveConversationTurn(question, messageBuffer);
+        shareWithCli(question, messageBuffer.trim());
+    }
+    currentTranscription = next;
+    answeringTypedQuestion = '';
+    messageBuffer = '';
+    heardAtAnswerStart = 0;
+    answerInterrupted = false;
+}
+
 // Conversation management functions
 function initializeNewSession(profile = null, customPrompt = null) {
     currentSessionId = Date.now().toString();
     startTransportLog(currentSessionId);
     currentTranscription = '';
+    typedQuestion = '';
+    answeringTypedQuestion = '';
+    resetLiveTurn();
     groqRequestStartedForTurn = false;
     conversationHistory = [];
     screenAnalysisHistory = [];
@@ -225,7 +263,7 @@ function hasGroqKey() {
 }
 
 /** Calls Groq, moving to a backup key when one is rate-limited or rejected. */
-async function requestGroq(body) {
+async function requestGroq(body, signal) {
     try {
         return await keyRing.run(
             'groq',
@@ -238,6 +276,7 @@ async function requestGroq(body) {
                         'Content-Type': 'application/json',
                     },
                     body: JSON.stringify(body),
+                    signal,
                 });
                 if ([401, 403, 429].includes(response.status)) {
                     throw Object.assign(new Error(`Groq error: ${response.status}`), { status: response.status, response });
@@ -333,15 +372,29 @@ async function sendToGroq(transcription) {
         groqConversationHistory = groqConversationHistory.slice(-20);
     }
 
+    // Excerpts from a large context folder go with this request only, so that the history stays small
+    const question = transcription.trim();
+    const messages = [
+        { role: 'system', content: currentGroqPrompt || 'You are a helpful assistant.' },
+        ...groqConversationHistory.slice(0, -1),
+        { role: 'user', content: withExcerpts(apiFolders.groq, question, question, GROQ_SEARCH_OPTIONS) },
+    ];
+
+    const timeout = createIdleTimeout('Groq did not answer in time');
     try {
-        const response = await requestGroq({
-            model: modelToUse,
-            messages: [{ role: 'system', content: currentSystemPrompt || 'You are a helpful assistant.' }, ...groqConversationHistory],
-            stream: true,
-            temperature: 0.7,
-            max_completion_tokens: GROQ_MAX_COMPLETION_TOKENS,
-            ...getGroqReasoningOptions(modelToUse, config.disableGroqThinking),
-        });
+        const response = await timeout.guard(
+            requestGroq(
+                {
+                    model: modelToUse,
+                    messages,
+                    stream: true,
+                    temperature: 0.7,
+                    max_completion_tokens: GROQ_MAX_COMPLETION_TOKENS,
+                    ...getGroqReasoningOptions(modelToUse, config.disableGroqThinking),
+                },
+                timeout.signal
+            )
+        );
 
         if (!response.ok) {
             const errorText = await response.text();
@@ -367,8 +420,9 @@ async function sendToGroq(transcription) {
         const stream = nextStreamId('groq');
 
         while (true) {
-            const { done, value } = await reader.read();
+            const { done, value } = await timeout.guard(reader.read());
             if (done) break;
+            timeout.feed();
 
             const chunk = decoder.decode(value, { stream: true });
             logTransportEvent('groq.text.stream_chunk', { chunk });
@@ -405,9 +459,7 @@ async function sendToGroq(transcription) {
         const cleanedResponse = stripThinkingTags(fullText);
         const modelKey = modelToUse.split('/').pop();
 
-        const systemPromptChars = (currentSystemPrompt || 'You are a helpful assistant.').length;
-        const historyChars = groqConversationHistory.reduce((sum, msg) => sum + (msg.content || '').length, 0);
-        const inputChars = systemPromptChars + historyChars;
+        const inputChars = messages.reduce((sum, msg) => sum + (msg.content || '').length, 0);
         const outputChars = cleanedResponse.length;
 
         incrementCharUsage('groq', modelKey, inputChars + outputChars);
@@ -445,6 +497,8 @@ async function sendToGroq(transcription) {
             stack: error.stack,
         });
         sendToRenderer('update-status', 'Groq error: ' + error.message);
+    } finally {
+        timeout.stop();
     }
 }
 
@@ -458,29 +512,30 @@ async function sendImageToGroq(base64Data, prompt) {
         imageBytes: Buffer.byteLength(base64Data, 'base64'),
     });
 
+    const timeout = createIdleTimeout('Groq did not answer in time');
     try {
-        const response = await requestGroq({
-            model,
-            messages: [
-                { role: 'system', content: currentSystemPrompt || 'You are a helpful assistant.' },
+        const response = await timeout.guard(
+            requestGroq(
                 {
-                    role: 'user',
-                    content: [
-                        { type: 'text', text: prompt },
+                    model,
+                    messages: [
+                        { role: 'system', content: currentGroqPrompt || 'You are a helpful assistant.' },
                         {
-                            type: 'image_url',
-                            image_url: {
-                                url: `data:image/jpeg;base64,${base64Data}`,
-                            },
+                            role: 'user',
+                            content: [
+                                { type: 'text', text: prompt },
+                                { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${base64Data}` } },
+                            ],
                         },
                     ],
+                    stream: true,
+                    temperature: 0.7,
+                    max_completion_tokens: GROQ_MAX_COMPLETION_TOKENS,
+                    ...getGroqReasoningOptions(model, config.disableGroqThinking),
                 },
-            ],
-            stream: true,
-            temperature: 0.7,
-            max_completion_tokens: GROQ_MAX_COMPLETION_TOKENS,
-            ...getGroqReasoningOptions(model, config.disableGroqThinking),
-        });
+                timeout.signal
+            )
+        );
 
         if (!response.ok) {
             const errorText = await response.text();
@@ -505,8 +560,9 @@ async function sendImageToGroq(base64Data, prompt) {
         const stream = nextStreamId('groq-image');
 
         while (true) {
-            const { done, value } = await reader.read();
+            const { done, value } = await timeout.guard(reader.read());
             if (done) break;
+            timeout.feed();
 
             const chunk = decoder.decode(value, { stream: true });
             logTransportEvent('groq.image.stream_chunk', { chunk });
@@ -564,28 +620,67 @@ async function sendImageToGroq(base64Data, prompt) {
             stack: error.stack,
         });
         return { success: false, error: error.message };
+    } finally {
+        timeout.stop();
     }
 }
 
 /**
- * The system prompts for API requests: profile, custom instructions, language and the context folder.
- * `live` may mention Google Search; `request` is for Groq and plain HTTP requests, which have no search tool.
+ * The system prompts for API requests (profile, custom instructions, language and the context folder) and the
+ * folder as each provider has it. `live` may mention Google Search; Groq and plain HTTP requests have no tools.
  */
-async function buildApiSystemPrompts(profile, customPrompt) {
+async function buildApiSetup(profile, customPrompt, { allowSearchTool = true } = {}) {
     const prefs = getPreferences() || {};
     const responseLanguage = prefs.responseLanguage || 'auto';
-    let folderContext = null;
-    if (prefs.contextFolderEnabled !== false) {
-        const rawFolder = prefs.contextFolderPath && String(prefs.contextFolderPath).trim() ? prefs.contextFolderPath.trim() : getDefaultContextDir();
-        if (rawFolder && fs.existsSync(rawFolder)) {
-            const loadedBundle = await loadContextFolder(rawFolder);
-            if (loadedBundle && loadedBundle.mode !== 'empty') {
-                folderContext = loadedBundle;
+    const rawFolder = prefs.contextFolderPath && String(prefs.contextFolderPath).trim() ? prefs.contextFolderPath.trim() : getDefaultContextDir();
+    const useFolder = prefs.contextFolderEnabled !== false && rawFolder && fs.existsSync(rawFolder);
+    const load = async inlineCharLimit => {
+        const bundle = useFolder ? await loadContextFolder(rawFolder, { inlineCharLimit }) : null;
+        return bundle && bundle.mode !== 'empty' ? bundle : null;
+    };
+
+    const gemini = await load(sanitizeApiContextLimit(prefs.apiContextLimit));
+    const groq = await load(DEFAULT_INLINE_CHAR_LIMIT);
+    // With a Groq key, Groq answers and Live only transcribes: a large folder there would cost quota for nothing
+    const live = hasGroqKey() ? groq : gemini;
+    const searchTool = allowSearchTool && !hasGroqKey() && live?.mode === 'rag';
+
+    const build = (search, folder, notes) => getSystemPrompt(profile, customPrompt, search, responseLanguage, folder && { ...folder, ...notes });
+    return {
+        prompts: {
+            live: build(prefs.googleSearchEnabled === true, live, { searchTool }),
+            gemini: build(false, gemini, { excerptsAttached: true }),
+            groq: build(false, groq, { excerptsAttached: true }),
+        },
+        folders: { live, gemini, groq },
+        searchTool,
+    };
+}
+
+function useApiSetup(setup) {
+    currentSystemPrompt = setup.prompts.gemini;
+    currentGroqPrompt = setup.prompts.groq;
+    apiFolders = setup.folders;
+}
+
+/** Live waits for these: every call gets a response, found or not. */
+function answerLiveToolCalls(session, folder, calls) {
+    sendToRenderer('update-status', 'Searching your files...');
+    try {
+        const functionResponses = calls.map(call => {
+            try {
+                return answerToolCall(folder, call);
+            } catch (error) {
+                // Without a response the model would stay silent for good
+                console.error('Error searching the context folder:', error);
+                return { id: call.id, name: call.name, response: { error: 'The search failed.' } };
             }
-        }
+        });
+        logTransportEvent('gemini.live.tool_response', { functionResponses });
+        session.sendToolResponse({ functionResponses });
+    } catch (error) {
+        console.error('Error answering a Gemini Live function call:', error);
     }
-    const build = search => getSystemPrompt(profile, customPrompt, search, responseLanguage, folderContext);
-    return { live: build(prefs.googleSearchEnabled === true), request: build(false) };
 }
 
 async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'interview', language = 'en-US', isReconnect = false) {
@@ -603,7 +698,16 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
     // Store params for reconnection
     if (!isReconnect) {
         isUserClosing = false;
-        sessionParams = { apiKey, customPrompt, profile, language, triedKeys: new Set(), resumeHandle: '', resumption: true };
+        sessionParams = {
+            apiKey,
+            customPrompt,
+            profile,
+            language,
+            triedKeys: new Set(),
+            resumeHandle: '',
+            resumption: true,
+            contextSearch: true,
+        };
         reconnectAttempts = 0;
     }
 
@@ -613,11 +717,12 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
     const usedHandle = sessionParams?.resumeHandle || '';
     let openedAt = 0;
     let setupDone = false;
+    let connection = null;
 
     try {
         const enabledTools = getEnabledTools();
-        const prompts = await buildApiSystemPrompts(profile, customPrompt);
-        currentSystemPrompt = prompts.request;
+        const setup = await buildApiSetup(profile, customPrompt, { allowSearchTool: sessionParams?.contextSearch !== false });
+        useApiSetup(setup);
 
         // Initialize new conversation session only on first connect
         if (!isReconnect) {
@@ -625,8 +730,8 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
         }
 
         const liveOptions = buildLiveSessionOptions(liveModel, {
-            systemPrompt: prompts.live,
-            tools: enabledTools,
+            systemPrompt: setup.prompts.live,
+            tools: setup.searchTool ? [...enabledTools, CONTEXT_SEARCH_TOOL] : enabledTools,
             resumption: sessionParams?.resumption !== false,
             resumeHandle: usedHandle,
         });
@@ -659,6 +764,10 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
                     sessionParams.triedKeys.clear();
                 }
 
+                if (message.toolCall?.functionCalls?.length && connection) {
+                    answerLiveToolCalls(connection, setup.folders.live, message.toolCall.functionCalls);
+                }
+
                 // Handle input transcription (what was spoken)
                 if (message.serverContent?.inputTranscription?.results) {
                     currentTranscription += formatSpeakerResults(message.serverContent.inputTranscription.results);
@@ -666,6 +775,8 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
                     const text = message.serverContent.inputTranscription.text;
                     if (text.trim() !== '') {
                         currentTranscription += text;
+                        // Speech after typing: the next answer is for what was said
+                        typedQuestion = '';
                     }
                 }
 
@@ -675,27 +786,41 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
 
                 if (!hasGroqKey() && message.serverContent?.outputTranscription?.text) {
                     const isFirstChunk = messageBuffer === '';
-                    if (isFirstChunk) liveStream = nextStreamId('live');
+                    if (isFirstChunk) {
+                        liveStream = nextStreamId('live');
+                        heardAtAnswerStart = currentTranscription.length;
+                        // Only an answer that starts now can be for the typed question: an earlier one may still be ending
+                        answeringTypedQuestion = typedQuestion;
+                        typedQuestion = '';
+                    }
                     messageBuffer += message.serverContent.outputTranscription.text;
                     sendToRenderer(isFirstChunk ? 'new-response' : 'update-response', messageBuffer, liveStream);
                 }
 
-                // Not every model sends generationComplete, so turnComplete saves the turn too
-                if (message.serverContent?.generationComplete || message.serverContent?.turnComplete) {
-                    if (currentTranscription.trim() !== '') {
-                        if (!hasGroqKey() && messageBuffer.trim() !== '') {
-                            saveConversationTurn(currentTranscription, messageBuffer);
-                            shareWithCli(currentTranscription.trim(), messageBuffer.trim());
-                        }
-                        currentTranscription = '';
-                    }
-                    messageBuffer = '';
+                if (message.serverContent?.interrupted) {
+                    answerInterrupted = true;
                 }
 
+                if (message.serverContent?.generationComplete) {
+                    closeLiveAnswer();
+                    answerClosed = true;
+                }
+
+                // Not every model sends generationComplete, so turnComplete saves the turn too
                 if (message.serverContent?.turnComplete) {
-                    currentTranscription = '';
-                    messageBuffer = '';
+                    // After generationComplete, what has been heard since belongs to the next question
+                    const heardNext = answerClosed && currentTranscription.trim() !== '';
+                    if (answerClosed) {
+                        // Words of the finished answer that came late are not the start of the next one
+                        messageBuffer = '';
+                        typedQuestion = answeringTypedQuestion || typedQuestion;
+                        answeringTypedQuestion = '';
+                    } else {
+                        closeLiveAnswer();
+                    }
+                    answerClosed = false;
                     groqRequestStartedForTurn = false;
+                    if (heardNext) sendFinalTranscriptionToGroq();
                     sendToRenderer('update-status', 'Listening...');
                 }
             },
@@ -745,6 +870,13 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
                     return;
                 }
 
+                // A model that refuses the search function still works with the file list and typed excerpts
+                if (sessionParams && setup.searchTool && !setupDone && /function|tool|behavior/i.test(e.reason || '')) {
+                    sessionParams.contextSearch = false;
+                    attemptReconnect();
+                    return;
+                }
+
                 // Google refused to resume (expired handle, or a model without resumption):
                 // start a fresh connection, which gets the conversation as text instead
                 const refusedResumption = !setupDone && (usedHandle || /resumption/i.test(e.reason || ''));
@@ -778,6 +910,7 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
             callbacks => client.live.connect({ model: liveModel, callbacks, config: liveOptions.config }),
             appCallbacks
         );
+        connection = session;
 
         isInitializingSession = false;
         if (!isReconnect) {
@@ -813,6 +946,9 @@ async function attemptReconnect() {
     // Clear stale buffers
     messageBuffer = '';
     currentTranscription = '';
+    typedQuestion = '';
+    answeringTypedQuestion = '';
+    resetLiveTurn();
     // Don't reset groqConversationHistory to preserve context across reconnects
 
     sendToRenderer('update-status', `Reconnecting... (${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS})`);
@@ -1050,11 +1186,16 @@ async function streamGeminiHttp({ contents }) {
         console.log(`Asking ${model} (streaming)...`);
         const answer = await streamGeminiAnswer({
             selected: model,
-            generate: candidate =>
+            generate: (candidate, abortSignal) =>
                 keyRing.run(
                     'gemini',
                     keys,
-                    apiKey => new GoogleGenAI({ apiKey }).models.generateContentStream({ model: candidate, contents, config }),
+                    apiKey =>
+                        new GoogleGenAI({ apiKey }).models.generateContentStream({
+                            model: candidate,
+                            contents,
+                            config: { ...config, abortSignal },
+                        }),
                     index => {
                         retried = true;
                         sendToRenderer('update-status', `Switching to Gemini key ${index + 1}...`);
@@ -1111,7 +1252,7 @@ async function sendTextToGeminiHttp(text, screenAnswer = '') {
     if (screenAnswer) {
         contents.push({ role: 'user', parts: [{ text: SCREEN_QUESTION }] }, { role: 'model', parts: [{ text: screenAnswer }] });
     }
-    contents.push({ role: 'user', parts: [{ text }] });
+    contents.push({ role: 'user', parts: [{ text: withExcerpts(apiFolders.gemini, text) }] });
 
     const result = await streamGeminiHttp({ contents });
     if (result.success && result.text) {
@@ -1215,7 +1356,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
             geminiSessionRef.current = session;
         } else {
             // The CLI part has started the session record; the API only needs its prompt
-            currentSystemPrompt = (await buildApiSystemPrompts(profile, customPrompt)).request;
+            useApiSetup(await buildApiSetup(profile, customPrompt));
         }
 
         console.log('Mixed session started:', JSON.stringify(mixedRoutes), 'language:', language);
@@ -1523,10 +1664,17 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
                 sendToGroq(text.trim());
             }
 
-            await geminiSessionRef.current.sendRealtimeInput({ text: withScreenContext(text.trim(), screenAnswer) });
+            // With a Groq key, Groq answers and saves the turn itself
+            typedQuestion = hasGroqKey() ? '' : text.trim();
+            const message = withScreenContext(text.trim(), screenAnswer);
+            // With a Groq key the Live answer is not shown, so it needs no excerpts
+            await geminiSessionRef.current.sendRealtimeInput({
+                text: hasGroqKey() ? message : withExcerpts(apiFolders.live, text.trim(), message),
+            });
             return { success: true };
         } catch (error) {
             console.error('Error sending text:', error);
+            typedQuestion = '';
             return { success: false, error: error.message };
         }
     });

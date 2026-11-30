@@ -589,6 +589,7 @@ export class CheatingDaddyApp extends LitElement {
         _latestVersion: { state: true },
         _cliHealth: { state: true },
         _transcript: { state: true },
+        _hasTranscript: { state: true },
         _presetLabel: { state: true },
         _whisperDownloading: { state: true },
         _localAiDownloadProgress: { state: true },
@@ -599,6 +600,7 @@ export class CheatingDaddyApp extends LitElement {
         _audioLevel: { state: true },
         _displays: { state: true },
         _selectedDisplayId: { state: true },
+        _isStarting: { state: true },
     };
 
     constructor() {
@@ -634,11 +636,13 @@ export class CheatingDaddyApp extends LitElement {
         this._latestVersion = '';
         this._cliHealth = null;
         this._transcript = [];
+        this._hasTranscript = true;
         this._presetLabel = '';
         this._audioPaused = false;
         this._audioLevel = 0;
         this._displays = [];
         this._selectedDisplayId = '';
+        this._isStarting = false;
         this._boundPresetsChanged = () => this._refreshPresetLabel();
         this._boundAudioPauseChanged = e => {
             this._audioPaused = Boolean(e?.detail?.paused);
@@ -902,6 +906,17 @@ export class CheatingDaddyApp extends LitElement {
     // ── Session start ──
 
     async handleStart() {
+        // A second click or shortcut while a session is starting would start another one beside it
+        if (this._isStarting) return;
+        this._isStarting = true;
+        try {
+            await this._startSession();
+        } finally {
+            this._isStarting = false;
+        }
+    }
+
+    async _startSession() {
         const prefs = await cheatingDaddy.storage.getPreferences();
         const providerMode = prefs.providerMode === 'cloud' ? 'cli' : prefs.providerMode || 'cli'; // 'cloud' was removed; old settings fall back to CLI
 
@@ -950,6 +965,7 @@ export class CheatingDaddyApp extends LitElement {
         this._bufferedCandidateCount = 0;
         this._cliHealth = null;
         this._transcript = [];
+        this._hasTranscript = cheatingDaddy.hasLiveTranscript(providerMode, prefs.mixedRoutes, prefs.cliWhisperEnabled);
         this.startTime = Date.now();
         this.sessionActive = true;
         this.currentView = 'assistant';
@@ -1079,6 +1095,7 @@ export class CheatingDaddyApp extends LitElement {
                         .selectedLanguage=${this.selectedLanguage}
                         .onLanguageChange=${lang => this.handleLanguageChange(lang)}
                         .onStart=${() => this.handleStart()}
+                        .isInitializing=${this._isStarting}
                         .onExternalLink=${url => this.handleExternalLinkClick(url)}
                         .whisperDownloading=${this._whisperDownloading}
                         .downloadProgress=${this._localAiDownloadProgress}
@@ -1123,6 +1140,7 @@ export class CheatingDaddyApp extends LitElement {
                         .currentResponseIndex=${this.currentResponseIndex}
                         .selectedProfile=${this.selectedProfile}
                         .transcript=${this._transcript}
+                        .hasTranscript=${this._hasTranscript}
                         .onSendText=${msg => this.handleSendText(msg)}
                         .shouldAnimateResponse=${this.shouldAnimateResponse}
                         @response-index-changed=${this.handleResponseIndexChanged}

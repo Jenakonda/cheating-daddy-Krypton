@@ -8,6 +8,7 @@ const { app, BrowserWindow, dialog, globalShortcut, shell, ipcMain, safeStorage 
 const { createWindow, updateGlobalShortcuts } = require('./utils/window');
 const { setupGeminiIpcHandlers, stopMacOSAudioCapture, sendToRenderer } = require('./utils/gemini');
 const { loadContextFolder, summarizeContextBundle, copyFilesIntoContextFolder, clearContextCache } = require('./utils/context-folder');
+const { sanitizeApiContextLimit } = require('./utils/api-context');
 const storage = require('./storage');
 const { checkForUpdates } = require('./utils/update-check');
 const { isSafeExternalUrl } = require('./utils/external-url');
@@ -434,6 +435,14 @@ function resolveActiveContextFolder() {
     return { folderPath, isDefault, enabled };
 }
 
+/** The folder as the chosen mode will use it, so that "Full" and "Smart search" are shown correctly. */
+function loadSummaryBundle(folderPath) {
+    const prefs = storage.getPreferences() || {};
+    // With a Groq key, Groq answers in API mode and keeps the default limit
+    const largeLimit = prefs.providerMode === 'byok' && !storage.getGroqApiKey();
+    return loadContextFolder(folderPath, { inlineCharLimit: sanitizeApiContextLimit(largeLimit ? prefs.apiContextLimit : 0) });
+}
+
 function setupContextFolderIpcHandlers() {
     ipcMain.handle('context-folder:get-summary', async (event, opts = {}) => {
         try {
@@ -444,7 +453,7 @@ function setupContextFolderIpcHandlers() {
             if (opts && opts.refresh) {
                 clearContextCache();
             }
-            const bundle = await loadContextFolder(folderPath);
+            const bundle = await loadSummaryBundle(folderPath);
             return {
                 success: true,
                 data: summarizeContextBundle(bundle, { isDefault, enabled }),
@@ -477,7 +486,7 @@ function setupContextFolderIpcHandlers() {
             storage.updatePreference('contextFolderEnabled', true);
             clearContextCache();
 
-            const bundle = await loadContextFolder(chosenPath);
+            const bundle = await loadSummaryBundle(chosenPath);
             return {
                 success: true,
                 canceled: false,
@@ -532,7 +541,7 @@ function setupContextFolderIpcHandlers() {
                 fs.mkdirSync(folderPath, { recursive: true });
             }
             const { copied, skipped } = copyFilesIntoContextFolder(folderPath, result.filePaths);
-            const bundle = await loadContextFolder(folderPath);
+            const bundle = await loadSummaryBundle(folderPath);
             return {
                 success: true,
                 canceled: false,
@@ -555,7 +564,7 @@ function setupContextFolderIpcHandlers() {
             }
             clearContextCache();
             const prefs = storage.getPreferences() || {};
-            const bundle = await loadContextFolder(defaultDir);
+            const bundle = await loadSummaryBundle(defaultDir);
             return {
                 success: true,
                 data: summarizeContextBundle(bundle, { isDefault: true, enabled: prefs.contextFolderEnabled !== false }),

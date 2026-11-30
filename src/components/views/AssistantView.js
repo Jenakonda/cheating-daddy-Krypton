@@ -599,6 +599,7 @@ export class AssistantView extends LitElement {
         shouldAnimateResponse: { type: Boolean },
         isAnalyzing: { type: Boolean, state: true },
         transcript: { type: Array },
+        hasTranscript: { type: Boolean },
         _showTranscript: { state: true },
         _copied: { state: true },
         _presetNames: { state: true },
@@ -614,6 +615,7 @@ export class AssistantView extends LitElement {
         this.isAnalyzing = false;
         this._animFrame = null;
         this.transcript = [];
+        this.hasTranscript = true;
         this._showTranscript = false;
         this._copied = false;
         this._copiedTimer = null;
@@ -1294,7 +1296,7 @@ export class AssistantView extends LitElement {
         return html`
             <div class="response-container" id="responseContainer" @wheel=${this._clearScrollTarget} @pointerdown=${this._clearScrollTarget}></div>
 
-            ${this._showTranscript ? this._renderTranscriptPanel() : ''}
+            ${this.hasTranscript && this._showTranscript ? this._renderTranscriptPanel() : ''}
             ${
                 this.responses.length > 0 && window.cheatingDaddy?.quickFollowups?.actions?.length
                     ? html`
@@ -1317,9 +1319,17 @@ export class AssistantView extends LitElement {
 
             <div class="response-nav">
                 <div class="nav-side">
-                    <button class="tool-btn ${this._showTranscript ? 'active' : ''}" @click=${this._toggleTranscript} title="Show what was heard">
-                        Transcript${this.transcript.length > 0 ? html` <span class="tool-count">${this.transcript.length}</span>` : ''}
-                    </button>
+                    ${
+                        this.hasTranscript
+                            ? html`<button
+                                  class="tool-btn ${this._showTranscript ? 'active' : ''}"
+                                  @click=${this._toggleTranscript}
+                                  title="Show what was heard"
+                              >
+                                  Transcript${this.transcript.length > 0 ? html` <span class="tool-count">${this.transcript.length}</span>` : ''}
+                              </button>`
+                            : ''
+                    }
                 </div>
                 <div class="nav-center">
                     ${

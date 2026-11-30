@@ -14,6 +14,7 @@ const {
     waitForServer,
 } = require('./native-ai-runtime');
 const { WhisperSttEngine, VAD_MODES } = require('./whisper-stt');
+const { createSpeechQueue } = require('./speech-queue');
 
 let llamaProcess = null;
 let llamaBaseUrl = null;
@@ -25,6 +26,27 @@ let initializationController = null;
 let llamaCacheSnapshot = new Set();
 
 const whisperEngine = new WhisperSttEngine();
+const speechQueue = createSpeechQueue(text => sendToLlama(text));
+
+let llamaTurns = Promise.resolve();
+let localGeneration = 0;
+let streamCounter = 0;
+
+/** One request at a time: two answers at once would share the history and mix on the screen. */
+function inTurn(request) {
+    const generation = localGeneration;
+    const result = llamaTurns.then(() => {
+        if (generation !== localGeneration) throw new Error('The local session was closed');
+        return request();
+    });
+    llamaTurns = result.catch(() => {});
+    return result;
+}
+
+function nextStreamId() {
+    streamCounter += 1;
+    return `local-${streamCounter}`;
+}
 
 async function readStreamingResponse(response, onText) {
     const decoder = new TextDecoder();
@@ -81,7 +103,11 @@ async function requestLlama(messages, onText) {
     return readStreamingResponse(response, onText);
 }
 
-async function sendToLlama(transcription) {
+function sendToLlama(transcription) {
+    return inTurn(() => answerText(transcription));
+}
+
+async function answerText(transcription) {
     localConversationHistory.push({
         role: 'user',
         content: transcription.trim(),
@@ -95,8 +121,9 @@ async function sendToLlama(transcription) {
         const messages = [{ role: 'system', content: currentSystemPrompt || 'You are a helpful assistant.' }, ...localConversationHistory];
 
         let isFirst = true;
+        const stream = nextStreamId();
         const fullText = await requestLlama(messages, text => {
-            sendToRenderer(isFirst ? 'new-response' : 'update-response', text);
+            sendToRenderer(isFirst ? 'new-response' : 'update-response', text, stream);
             isFirst = false;
         });
 
@@ -301,7 +328,7 @@ async function initializeLocalSession(model, whisperModel, profile, customPrompt
                     ts: Date.now(),
                 });
                 sendToRenderer('update-status', 'Generating response...');
-                await sendToLlama(text);
+                await speechQueue.push(text);
             },
             signal: initializationController.signal,
         });
@@ -354,6 +381,9 @@ function closeLocalSession() {
     llamaModel = null;
     localConversationHistory = [];
     currentSystemPrompt = null;
+    localGeneration += 1;
+    llamaTurns = Promise.resolve();
+    speechQueue.clear();
 }
 
 async function cancelLocalInitialization() {
@@ -393,6 +423,10 @@ async function sendLocalImage(base64Data, prompt) {
         return { success: false, error: 'No active local session' };
     }
 
+    return inTurn(() => answerImage(base64Data, prompt)).catch(error => ({ success: false, error: error.message }));
+}
+
+async function answerImage(base64Data, prompt) {
     const userMessage = {
         role: 'user',
         content: [
@@ -420,8 +454,9 @@ async function sendLocalImage(base64Data, prompt) {
         ];
 
         let isFirst = true;
+        const stream = nextStreamId();
         const fullText = await requestLlama(messages, text => {
-            sendToRenderer(isFirst ? 'new-response' : 'update-response', text);
+            sendToRenderer(isFirst ? 'new-response' : 'update-response', text, stream);
             isFirst = false;
         });
 

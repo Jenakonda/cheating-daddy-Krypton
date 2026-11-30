@@ -226,6 +226,13 @@ export function geminiModelChoices(presets, loaded) {
     return Array.isArray(loaded) && loaded.length > 0 ? loaded : presets;
 }
 
+// How much of the context folder Gemini gets in full; the values match API_CONTEXT_LIMITS in utils/api-context.js
+export const API_CONTEXT_LIMIT_OPTIONS = [
+    { value: 24000, label: '24,000 characters (default)' },
+    { value: 60000, label: '60,000 characters' },
+    { value: 100000, label: '100,000 characters' },
+];
+
 export const MODE_OPTIONS = [
     { value: 'cli', label: 'CLI', hint: 'Subscriptions', description: 'Use Claude Pro & Google AI Pro CLI subscriptions' },
     { value: 'byok', label: 'API', hint: 'Your keys', description: 'Bring your own API keys' },

@@ -358,3 +358,104 @@ test('a saved answer text size applies at start and Settings shows it in pixels'
         }
     }
 });
+
+test('deleting all data asks for a second click', { timeout: 120000 }, async () => {
+    const app = await startApp({ seed: { 'config.json': { configVersion: 1, onboarded: true, layout: 'normal' } } });
+    try {
+        const notes = path.join(app.configDir, 'context', 'notes.txt');
+        fs.mkdirSync(path.dirname(notes), { recursive: true });
+        fs.writeFileSync(notes, 'keep me');
+        await waitFor(() => app.evaluate(`!!(${APP} && ${APP}.shadowRoot.querySelector('main-view'))`), { label: 'the Home screen' });
+        await app.evaluate(`${APP}.navigate('customize')`);
+        const view = `${APP}.shadowRoot.querySelector('customize-view')`;
+        const button = `[...${view}.shadowRoot.querySelectorAll('.danger-button')].at(-1)`;
+        await waitFor(() => app.evaluate(`!!(${view} && ${button})`), { label: 'Settings' });
+
+        await app.evaluate(`${button}.click()`);
+        const text = () => app.evaluate(`${button}.textContent.trim()`);
+        await waitFor(async () => (await text()) === 'Click again to delete', { label: 'the confirmation' });
+        assert.match(await app.evaluate(`${view}.shadowRoot.querySelector('[role="alert"]').textContent`), /context folder/);
+        assert.equal(fs.readFileSync(notes, 'utf8'), 'keep me');
+
+        await app.evaluate(`[...${view}.shadowRoot.querySelectorAll('button')].find(b => b.textContent.trim() === 'Cancel').click()`);
+        await waitFor(async () => (await text()) === 'Delete all data', { label: 'the cancelled confirmation' });
+        assert.equal(fs.readFileSync(notes, 'utf8'), 'keep me');
+    } finally {
+        await app.stop();
+    }
+});
+
+test('a session is started only once, and the shortcut is checked like the button', { timeout: 120000 }, async () => {
+    const app = await startApp({
+        seed: {
+            'config.json': { configVersion: 1, onboarded: true, layout: 'normal' },
+            'preferences.json': { providerMode: 'byok' },
+        },
+    });
+    try {
+        const view = `${APP}.shadowRoot.querySelector('main-view')`;
+        await waitFor(() => app.evaluate(`!!(${APP} && ${view} && ${view}._mode === 'byok')`), { label: 'the Home screen' });
+
+        // Without a key the shortcut is refused with the same message as the button
+        await app.evaluate(`(() => {
+            window.__starts = 0;
+            cheatingDaddy.initializeGemini = () => { window.__starts += 1; return new Promise(resolve => (window.__finish = resolve)); };
+            cheatingDaddy.handleShortcut('ctrl+enter');
+        })()`);
+        await waitFor(() => app.evaluate(`${view}._startError.includes('Gemini API key')`), { label: 'the refusal' });
+        assert.equal(await app.evaluate('window.__starts'), 0);
+
+        await app.evaluate(`${view}._saveGeminiKey('sample-key')`);
+        await app.evaluate(
+            `(() => { cheatingDaddy.handleShortcut('ctrl+enter'); cheatingDaddy.handleShortcut('ctrl+enter'); ${APP}.handleStart(); })()`
+        );
+        await waitFor(() => app.evaluate(`window.__starts === 1 && ${view}.shadowRoot.querySelector('.start-button').disabled`), {
+            label: 'a disabled Start button',
+        });
+        await app.evaluate(`${APP}.handleStart()`);
+        assert.equal(await app.evaluate('window.__starts'), 1);
+
+        await app.evaluate("window.__finish({ success: false, error: 'refused' })");
+        await waitFor(() => app.evaluate(`!${view}.shadowRoot.querySelector('.start-button').disabled`), { label: 'Start enabled again' });
+    } finally {
+        await app.stop();
+    }
+});
+
+test('the transcript button is shown only in sessions that fill the transcript', { timeout: 120000 }, async () => {
+    const app = await startApp({ seed: { 'config.json': { configVersion: 1, onboarded: true, layout: 'normal' } } });
+    try {
+        await waitFor(() => app.evaluate(`!!(${APP} && ${APP}.shadowRoot.querySelector('main-view'))`), { label: 'the Home screen' });
+        // Sessions start without any AI service or audio device
+        await app.evaluate(`(() => {
+            cheatingDaddy.initializeGemini = async () => ({ success: true });
+            cheatingDaddy.initializeMixed = async () => ({ success: true });
+            cheatingDaddy.initializeCli = async () => true;
+            cheatingDaddy.startCapture = () => {};
+        })()`);
+
+        const view = `${APP}.shadowRoot.querySelector('assistant-view')`;
+        const hasButton = async preferences => {
+            for (const [key, value] of Object.entries(preferences)) {
+                await app.evaluate(`cheatingDaddy.storage.updatePreference('${key}', ${JSON.stringify(value)})`);
+            }
+            await app.evaluate(`${APP}.handleStart()`);
+            await waitFor(() => app.evaluate(`!!(${view} && ${view}.shadowRoot.querySelector('.tool-btn'))`), { label: 'the session screen' });
+            const found = await app.evaluate(
+                `[...${view}.shadowRoot.querySelectorAll('.tool-btn')].some(button => button.textContent.trim().startsWith('Transcript'))`
+            );
+            await app.evaluate(`${APP}.handleClose()`);
+            await waitFor(() => app.evaluate(`!!${APP}.shadowRoot.querySelector('main-view')`), { label: 'Home again' });
+            return found;
+        };
+
+        assert.equal(await hasButton({ providerMode: 'byok' }), false);
+        assert.equal(await hasButton({ providerMode: 'mixed', mixedRoutes: { voice: 'byok', screen: 'cli', text: 'cli' } }), false);
+        assert.equal(await hasButton({ providerMode: 'mixed', mixedRoutes: { voice: 'cli', screen: 'byok', text: 'byok' } }), true);
+        assert.equal(await hasButton({ providerMode: 'cli', cliWhisperEnabled: true }), true);
+        assert.equal(await hasButton({ providerMode: 'cli', cliWhisperEnabled: false }), false);
+        assert.deepEqual(app.consoleErrors, [], app.consoleErrors.join('\n'));
+    } finally {
+        await app.stop();
+    }
+});

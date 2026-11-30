@@ -591,7 +591,14 @@ class WhisperSttEngine {
                 }
 
                 if (this.onTranscription) {
-                    await this.onTranscription(text.trim(), source, meta);
+                    // Not awaited: an answer can take long, and the next phrases must be recognised meanwhile
+                    const handle = this.onTranscription;
+                    new Promise(resolve => resolve(handle(text.trim(), source, meta))).catch(error => {
+                        if (this.isActive && this.generation === currentGen) {
+                            console.error('[WhisperSTT] Error handling a transcription:', error);
+                            this.onStatus?.('Error: ' + error.message);
+                        }
+                    });
                 }
             })
             .catch(error => {

@@ -829,6 +829,8 @@ class ClaudeCliRunner {
 
         this.proc = null;
         this.sessionId = null;
+        // Counts process starts, so that the session knows when a new process needs the conversation again
+        this.starts = 0;
         this.systemPromptPath = null;
         this.lineBuffer = '';
         this.stderrBuffer = '';
@@ -904,6 +906,7 @@ class ClaudeCliRunner {
             windowsHide: true,
             windowsVerbatimArguments: spec.windowsVerbatimArguments,
         });
+        this.starts += 1;
 
         this.proc.stdout.on('data', chunk => {
             this.lineBuffer += chunk.toString('utf8');
@@ -1462,6 +1465,8 @@ class AgyCliRunner {
 
         this.proc = null;
         this.sessionId = null;
+        // Counts process starts, so that the session knows when a new process needs the conversation again
+        this.starts = 0;
         this.lineBuffer = '';
         this.stderrBuffer = '';
         this.activeTurn = null;
@@ -1511,6 +1516,7 @@ class AgyCliRunner {
             windowsHide: true,
             windowsVerbatimArguments: spec.windowsVerbatimArguments,
         });
+        this.starts += 1;
 
         this.proc.stdout.on('data', chunk => {
             this.lineBuffer += chunk.toString('utf8');

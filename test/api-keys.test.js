@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { sanitizeKeys, isKeyError, createKeyRing } = require('../src/utils/api-keys');
-const { normalizeMixedRoutes, resolveProvider, getMixedRequirements } = require('../src/utils/routing');
+const { normalizeMixedRoutes, resolveProvider, getMixedRequirements, hasLiveTranscript } = require('../src/utils/routing');
 
 const httpError = (status, message = 'error') => Object.assign(new Error(message), { status });
 
@@ -95,6 +95,17 @@ test('mixed routes fall back to safe defaults and tell what a session needs', ()
     assert.deepEqual(getMixedRequirements({ voice: 'byok', screen: 'cli', text: 'cli' }), { cli: true, live: true, apiKey: true });
     assert.deepEqual(getMixedRequirements({ voice: 'cli', screen: 'byok', text: 'byok' }), { cli: true, live: false, apiKey: true });
     assert.deepEqual(getMixedRequirements({ voice: 'cli', screen: 'cli', text: 'cli' }), { cli: true, live: false, apiKey: false });
+});
+
+test('the transcript is offered only when this computer transcribes the speech', () => {
+    assert.equal(hasLiveTranscript('byok', undefined, true), false);
+    assert.equal(hasLiveTranscript('local', undefined, false), true);
+    assert.equal(hasLiveTranscript('cli', undefined, undefined), true);
+    assert.equal(hasLiveTranscript('cli', undefined, false), false);
+    // Mixed follows the voice route; with voice on the CLI it uses Whisper whatever the CLI setting says
+    assert.equal(hasLiveTranscript('mixed', { voice: 'byok', screen: 'cli', text: 'cli' }, true), false);
+    assert.equal(hasLiveTranscript('mixed', undefined, true), false);
+    assert.equal(hasLiveTranscript('mixed', { voice: 'cli', screen: 'byok', text: 'byok' }, false), true);
 });
 
 test('backup keys and routes are saved, cleaned and listed after the main key', () => {

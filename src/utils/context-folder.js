@@ -988,7 +988,7 @@ function searchContextBundle(bundle, queryText, { maxChunks = 5, maxChars = 7500
         }
     }
 
-    scored.sort((a, bItem) => bItem.score - aItem.score);
+    scored.sort((first, second) => second.score - first.score);
 
     const selected = [];
     let usedChars = 0;

@@ -135,7 +135,13 @@ function calculateAudioLevel(float32Samples) {
     return Math.min(1, rms * 6);
 }
 
+/** Whether the chosen audio input includes the sound the computer plays. */
+function capturesSystemAudio(audioMode) {
+    return audioMode !== 'mic_only';
+}
+
 module.exports = {
+    capturesSystemAudio,
     MANUAL_SCREENSHOT_LANGUAGE_LABELS,
     QUICK_FOLLOWUP_ACTIONS,
     convertFloat32ToInt16,

@@ -2,6 +2,7 @@
 const { ipcRenderer } = require('electron');
 const { describeHealth } = require('./utils/cli-health.js');
 const keybinds = require('./utils/keybinds.js');
+const { hasLiveTranscript } = require('./utils/routing.js');
 const { storage, loadPreferencesCache } = require('./renderer/storage.js');
 const { theme } = require('./renderer/theme.js');
 const providers = require('./renderer/providers.js');
@@ -82,6 +83,7 @@ const cheatingDaddy = {
     listCliModels,
     switchCliProvider,
     suggestCliContinuation,
+    hasLiveTranscript,
     startCapture,
     stopCapture,
     sendTextMessage,

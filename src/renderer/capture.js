@@ -10,6 +10,7 @@ const {
     buildClipboardImagePrompt,
     calculateAudioLevel,
     createPcmChunker,
+    capturesSystemAudio,
 } = require('../utils/capture-utils');
 
 let mediaStream = null;
@@ -64,10 +65,11 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
             // On macOS, use SystemAudioDump for audio and getDisplayMedia for screen
             console.log('Starting macOS capture with SystemAudioDump...');
 
-            // Start macOS audio capture
-            const audioResult = await ipcRenderer.invoke('start-macos-audio');
-            if (!audioResult.success) {
-                throw new Error('Failed to start macOS audio capture: ' + audioResult.error);
+            if (capturesSystemAudio(audioMode)) {
+                const audioResult = await ipcRenderer.invoke('start-macos-audio');
+                if (!audioResult.success) {
+                    throw new Error('Failed to start macOS audio capture: ' + audioResult.error);
+                }
             }
 
             // Get screen capture for screenshots
@@ -101,7 +103,7 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
                 }
             }
         } else if (isLinux) {
-            const captureSystemAudio = audioMode === 'speaker_only' || audioMode === 'both';
+            const captureSystemAudio = capturesSystemAudio(audioMode);
 
             if (captureSystemAudio) {
                 // Linux - use display media for screen capture and try to get system audio
@@ -176,7 +178,7 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
 
             console.log('Linux capture started - system audio:', mediaStream.getAudioTracks().length > 0, 'microphone mode:', audioMode);
         } else {
-            const captureSystemAudio = audioMode === 'speaker_only' || audioMode === 'both';
+            const captureSystemAudio = capturesSystemAudio(audioMode);
 
             // Windows - use display media for screen capture (plus loopback audio when capturing speaker output)
             mediaStream = await navigator.mediaDevices.getDisplayMedia({
@@ -787,7 +789,14 @@ function handleShortcut(shortcutKey) {
 
     if (shortcutKey === 'ctrl+enter' || shortcutKey === 'cmd+enter') {
         if (currentView === 'main') {
-            window.cheatingDaddy.element().handleStart();
+            const app = window.cheatingDaddy.element();
+            const mainView = app.shadowRoot?.querySelector('main-view');
+            // Through Home, so that the shortcut is checked like the Start button
+            if (mainView) {
+                mainView._handleStart();
+            } else {
+                app.handleStart();
+            }
         } else {
             const assistantView = window.cheatingDaddy.element()?.shadowRoot?.querySelector('assistant-view');
             if (assistantView && typeof assistantView.handleScreenAnswer === 'function') {

@@ -241,6 +241,7 @@ export class CustomizeView extends LitElement {
         _usage: { state: true },
         _retentionDays: { state: true },
         _confirmClearId: { state: true },
+        _confirmDanger: { state: true },
         _dataNotice: { state: true },
         _recordingAction: { state: true },
         _keybindMessage: { state: true },
@@ -261,6 +262,7 @@ export class CustomizeView extends LitElement {
         this.googleSearchEnabled = true;
         this.isClearing = false;
         this.isRestoring = false;
+        this._confirmDanger = null;
         this.clearStatusMessage = '';
         this.clearStatusType = '';
         this.backgroundTransparency = 0.8;
@@ -579,8 +581,19 @@ export class CustomizeView extends LitElement {
         this.requestUpdate();
     }
 
+    /** The first click on a destructive button only asks for a second one. */
+    _confirmed(action) {
+        if (this._confirmDanger !== action) {
+            this._confirmDanger = action;
+            this.clearStatusMessage = '';
+            return false;
+        }
+        this._confirmDanger = null;
+        return true;
+    }
+
     async restoreAllSettings() {
-        if (this.isRestoring) return;
+        if (this.isRestoring || !this._confirmed('restore')) return;
         this.isRestoring = true;
         this.clearStatusMessage = '';
         this.clearStatusType = '';
@@ -590,7 +603,7 @@ export class CustomizeView extends LitElement {
             const defaults = {
                 customPrompt: '',
                 selectedProfile: 'interview',
-                selectedLanguage: 'en-US',
+                selectedLanguage: 'auto',
                 selectedScreenshotInterval: '5',
                 selectedImageQuality: 'medium',
                 audioMode: 'speaker_only',
@@ -731,7 +744,7 @@ export class CustomizeView extends LitElement {
     }
 
     async clearLocalData() {
-        if (this.isClearing) return;
+        if (this.isClearing || !this._confirmed('delete')) return;
         this.isClearing = true;
         this.clearStatusMessage = '';
         this.clearStatusType = '';
@@ -897,12 +910,30 @@ export class CustomizeView extends LitElement {
                 <div class="surface-title danger">Privacy and Data</div>
                 <div style="display:flex;gap:var(--space-sm);flex-wrap:wrap;">
                     <button class="danger-button" @click=${this.restoreAllSettings} ?disabled=${this.isRestoring}>
-                        ${this.isRestoring ? 'Restoring...' : 'Restore all settings'}
+                        ${this.isRestoring ? 'Restoring...' : this._confirmDanger === 'restore' ? 'Click again to restore' : 'Restore all settings'}
                     </button>
                     <button class="danger-button" @click=${this.clearLocalData} ?disabled=${this.isClearing}>
-                        ${this.isClearing ? 'Clearing...' : 'Delete all data'}
+                        ${this.isClearing ? 'Clearing...' : this._confirmDanger === 'delete' ? 'Click again to delete' : 'Delete all data'}
                     </button>
+                    ${
+                        this._confirmDanger
+                            ? html`<button class="control" style="width:auto;padding:8px 10px;" @click=${() => (this._confirmDanger = null)}>
+                                  Cancel
+                              </button>`
+                            : ''
+                    }
                 </div>
+                ${
+                    this._confirmDanger
+                        ? html`<div class="form-help" role="alert" style="margin-top: var(--space-sm)">
+                              ${
+                                  this._confirmDanger === 'delete'
+                                      ? "This removes your API keys, settings, session history, downloaded models and every file in the app's own context folder. A context folder you chose elsewhere is not touched. The app then closes."
+                                      : 'This resets settings, your custom instructions and keyboard shortcuts. API keys, history and files stay.'
+                              }
+                          </div>`
+                        : ''
+                }
                 ${
                     this.clearStatusMessage
                         ? html` <div class="status ${this.clearStatusType === 'success' ? 'success' : 'error'}">${this.clearStatusMessage}</div> `

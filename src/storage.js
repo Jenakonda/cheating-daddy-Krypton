@@ -5,6 +5,7 @@ const os = require('os');
 const { sanitizeCustomPresets } = require('./utils/presets');
 const { createSecretStore } = require('./utils/secret-store');
 const { sanitizeKeys } = require('./utils/api-keys');
+const { API_CONTEXT_LIMITS, sanitizeApiContextLimit } = require('./utils/api-context');
 const { DEFAULT_MIXED_ROUTES, normalizeMixedRoutes } = require('./utils/routing');
 const { DEFAULT_GEMINI_MODEL, DEFAULT_GEMINI_LIVE_MODEL, PREVIOUS_GEMINI_LIVE_MODEL } = require('./utils/gemini-models');
 const { getDataUsage: measureDataUsage, clearDataCategory: clearDataCategoryOnDisk, pruneOldSessions } = require('./utils/data-usage');
@@ -57,6 +58,8 @@ const DEFAULT_PREFERENCES = {
     responseLanguage: 'auto',
     contextFolderEnabled: true,
     contextFolderPath: '',
+    // How many characters of the context folder Gemini gets in full; a larger folder is searched
+    apiContextLimit: API_CONTEXT_LIMITS[0],
     selectedScreenshotInterval: '5',
     selectedImageQuality: 'medium',
     selectedDisplayId: '',
@@ -150,13 +153,26 @@ function setSecretStore(safeStorage) {
     secretStore = createSecretStore(safeStorage);
 }
 
-// Writes through a temporary file so a crash cannot leave a half-written credentials file
-function writeJsonFileAtomic(filePath, data) {
+/** Windows can refuse to replace a file for a moment while another program, such as an antivirus, reads it. */
+function replaceFile(source, target, attempts = 5) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            fs.renameSync(source, target);
+            return;
+        } catch (error) {
+            if (attempt >= attempts || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 * attempt);
+        }
+    }
+}
+
+// Writes through a temporary file so a crash cannot leave a half-written file
+function writeJsonFile(filePath, data) {
     const tempPath = `${filePath}.tmp`;
     try {
         fs.mkdirSync(path.dirname(filePath), { recursive: true });
         fs.writeFileSync(tempPath, JSON.stringify(data, null, 2), 'utf8');
-        fs.renameSync(tempPath, filePath);
+        replaceFile(tempPath, filePath);
         return true;
     } catch (error) {
         console.error(`Error writing ${filePath}:`, error.message);
@@ -183,7 +199,7 @@ function migrateCredentials() {
         console.warn('Could not verify encrypted credentials, leaving the file unchanged');
         return { migrated: false, error: 'verification failed' };
     }
-    return { migrated: writeJsonFileAtomic(credentialsPath, encrypted) };
+    return { migrated: writeJsonFile(credentialsPath, encrypted) };
 }
 
 // Moves profiles that still carry the old default Live model to the current one. Runs once,
@@ -200,37 +216,7 @@ function migrateGeminiDefaults() {
     return writeJsonFile(getConfigPath(), saved);
 }
 
-// Helper to write JSON file safely
-function writeJsonFile(filePath, data) {
-    try {
-        const dir = path.dirname(filePath);
-        if (!fs.existsSync(dir)) {
-            fs.mkdirSync(dir, { recursive: true });
-        }
-        fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
-        return true;
-    } catch (error) {
-        console.error(`Error writing ${filePath}:`, error.message);
-        return false;
-    }
-}
-
-// Check if we need to reset (no configVersion or wrong version)
-function needsReset() {
-    const configPath = getConfigPath();
-    if (!fs.existsSync(configPath)) {
-        return true;
-    }
-
-    try {
-        const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-        return !config.configVersion || config.configVersion !== CONFIG_VERSION;
-    } catch {
-        return true;
-    }
-}
-
-// Wipe and reinitialize the config directory
+// Wipe and reinitialize the config directory. Only for "Delete all data": starting the app never removes anything.
 function resetConfigDir() {
     const configDir = getConfigDir();
 
@@ -253,16 +239,51 @@ function resetConfigDir() {
     console.log('Config directory initialized with defaults');
 }
 
+/** Renames a settings file that cannot be read, so that it is kept instead of being overwritten. */
+function setAsideDamagedFile(filePath) {
+    if (!fs.existsSync(filePath)) {
+        return false;
+    }
+    try {
+        const content = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        if (content && typeof content === 'object' && !Array.isArray(content)) {
+            return false;
+        }
+    } catch {
+        // Not readable: set aside below
+    }
+    const keptAs = `${filePath}.damaged-${Date.now()}`;
+    try {
+        replaceFile(filePath, keptAs);
+    } catch (error) {
+        console.warn(`Could not read ${filePath} or set it aside: ${error.message}`);
+        return false;
+    }
+    console.warn(`Could not read ${filePath}. It was kept as ${path.basename(keptAs)} and replaced with defaults.`);
+    return true;
+}
+
 // Initialize storage - call this on app startup
 function initializeStorage() {
-    if (needsReset()) {
-        resetConfigDir();
-    } else {
-        // Ensure history directory exists
-        const historyDir = getHistoryDir();
-        if (!fs.existsSync(historyDir)) {
-            fs.mkdirSync(historyDir, { recursive: true });
-        }
+    // Somebody who has used the app before is not sent through the introduction again
+    const returning = fs.existsSync(getPreferencesPath()) || fs.existsSync(getCredentialsPath());
+
+    fs.mkdirSync(getHistoryDir(), { recursive: true });
+    for (const filePath of [getConfigPath(), getPreferencesPath(), getCredentialsPath()]) {
+        setAsideDamagedFile(filePath);
+    }
+
+    const config = readJsonFile(getConfigPath(), null);
+    if (!config) {
+        writeJsonFile(getConfigPath(), { ...DEFAULT_CONFIG, onboarded: returning });
+    } else if (config.configVersion !== CONFIG_VERSION) {
+        writeJsonFile(getConfigPath(), { ...config, configVersion: CONFIG_VERSION });
+    }
+    if (!fs.existsSync(getCredentialsPath())) {
+        writeJsonFile(getCredentialsPath(), DEFAULT_CREDENTIALS);
+    }
+    if (!fs.existsSync(getPreferencesPath())) {
+        writeJsonFile(getPreferencesPath(), DEFAULT_PREFERENCES);
     }
 
     migrateGeminiDefaults();
@@ -310,7 +331,7 @@ function getCredentials() {
 function setCredentials(credentials) {
     const current = getCredentials();
     const updated = { ...current, ...credentials };
-    return writeJsonFileAtomic(getCredentialsPath(), secretStore.encryptObject(updated));
+    return writeJsonFile(getCredentialsPath(), secretStore.encryptObject(updated));
 }
 
 function getApiKey() {
@@ -391,6 +412,9 @@ function normalizePreferenceValue(key, value) {
             .replace(/[\u0000-\u001f\u007f]+/g, ' ')
             .trim()
             .slice(0, 400);
+    }
+    if (key === 'apiContextLimit') {
+        return sanitizeApiContextLimit(value);
     }
     if (key === 'historyRetentionDays') {
         const days = Number(value);

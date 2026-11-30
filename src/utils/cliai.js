@@ -7,6 +7,7 @@ const { logTransportEvent } = require('./transportLogger');
 const { WhisperSttEngine, VAD_MODES } = require('./whisper-stt');
 const { ClaudeCliRunner, createGoogleCliRunner, normalizeClaudeEffort, resolveCliBinary } = require('./cli-runners');
 const { createHealthTracker } = require('./cli-health');
+const { createSpeechQueue } = require('./speech-queue');
 
 function getGeminiBridge() {
     return require('./gemini');
@@ -85,6 +86,9 @@ function createCliSessionManager(deps = {}) {
     let turnQueue = Promise.resolve();
     let generation = 0;
     let streamCounter = 0;
+    // How often each CLI process had started when it last got a message
+    let seenStarts = {};
+    const speechQueue = createSpeechQueue(text => sendCliText(text));
 
     function getAvailableProviders() {
         return {
@@ -173,12 +177,12 @@ function createCliSessionManager(deps = {}) {
             const payloadText = candidateContext
                 ? `[Candidate just said]:\n${candidateContext}\n\n[Interviewer]: ${cleanText}`
                 : `[Interviewer]: ${cleanText}`;
-            await sendCliText(payloadText);
+            await speechQueue.push(payloadText);
             return;
         }
 
         const prefix = audioMode === 'both' ? `[${source === 'candidate' ? 'Candidate' : 'Interviewer'}]: ` : '';
-        await sendCliText(`${prefix}${cleanText}`);
+        await speechQueue.push(`${prefix}${cleanText}`);
     }
 
     function sendDownloadProgress(label, progress = null) {
@@ -236,6 +240,15 @@ function createCliSessionManager(deps = {}) {
         const runner = runners[provider];
         if (!runner) {
             throw new Error(`${formatProviderName(provider)} CLI is not configured`);
+        }
+
+        // A process that had to be restarted knows nothing of the conversation: hand it the recent turns again
+        runner.ensureStarted?.();
+        if (runner.starts !== undefined) {
+            if (seenStarts[provider] !== undefined && seenStarts[provider] !== runner.starts) {
+                providerSyncedTurns[provider] = 0;
+            }
+            seenStarts[provider] = runner.starts;
         }
 
         const contextPrefix = buildMissedContextPrefix(provider);
@@ -712,6 +725,8 @@ function createCliSessionManager(deps = {}) {
         providerSyncedTurns = { claude: 0, gemini: 0 };
         pendingCandidateUtterances = [];
         activeContextBundle = null;
+        seenStarts = {};
+        speechQueue.clear();
         emitCandidateContextCount();
         turnQueue = Promise.resolve();
 

@@ -1,6 +1,8 @@
 // Gemini model choice for BYOK mode. No Electron imports, so it can be tested in Node.
 // Google retires models regularly: the user can always pick another one on Home.
 
+const { RESPONSE_TIMEOUT_MS, createIdleTimeout } = require('./idle-timeout');
+
 const DEFAULT_GEMINI_MODEL = 'gemini-3.8-flash';
 const DEFAULT_GEMINI_LIVE_MODEL = 'gemini-3.8-live';
 // The Live default of version 0.11.0 and older, which Google has since replaced
@@ -124,6 +126,9 @@ function describeGeminiError(error, model) {
     const raw = getErrorText(error);
     const code = getErrorCode(error);
 
+    if (error?.timedOut) {
+        return `The model "${model}" did not answer in time. Try again or choose another model on Home.`;
+    }
     if (code === 404 || /no longer available|is not found|not found for api version/i.test(raw)) {
         return `The model "${model}" is not available for your API key. Choose another Gemini model on Home.`;
     }
@@ -158,6 +163,7 @@ async function streamGeminiAnswer({
     onRetry = () => {},
     backups = BACKUP_GEMINI_MODELS,
     wait = () => new Promise(resolve => setTimeout(resolve, BUSY_RETRY_DELAY_MS)),
+    timeoutMs = RESPONSE_TIMEOUT_MS,
 }) {
     const attempts = [selected, selected, ...backups.filter(model => model !== selected)];
     let selectedError = null;
@@ -165,8 +171,14 @@ async function streamGeminiAnswer({
     for (let index = 0; index < attempts.length; index++) {
         const model = attempts[index];
         let text = '';
+        const timeout = createIdleTimeout(`${model} did not answer in time`, timeoutMs);
         try {
-            for await (const chunk of await generate(model)) {
+            const stream = await timeout.guard(generate(model, timeout.signal));
+            const chunks = stream[Symbol.asyncIterator] ? stream[Symbol.asyncIterator]() : stream[Symbol.iterator]();
+            for (;;) {
+                const { value: chunk, done } = await timeout.guard(Promise.resolve(chunks.next()));
+                if (done) break;
+                timeout.feed();
                 if (!chunk.text) continue;
                 const isFirst = text === '';
                 text += chunk.text;
@@ -178,7 +190,8 @@ async function streamGeminiAnswer({
             const busy = isBusyGeminiError(error);
             if (model === selected) {
                 selectedError = error;
-                if (!busy && getErrorCode(error) !== 429) throw error;
+                // A model that stayed silent is not asked again: that would only double the wait
+                if (!busy && !error.timedOut && getErrorCode(error) !== 429) throw error;
                 // Asking the same model again only helps when it was busy
                 if (!busy && attempts[index + 1] === selected) index++;
             }
@@ -187,6 +200,8 @@ async function streamGeminiAnswer({
                 onRetry(next);
                 if (next === model) await wait();
             }
+        } finally {
+            timeout.stop();
         }
     }
     throw selectedError;

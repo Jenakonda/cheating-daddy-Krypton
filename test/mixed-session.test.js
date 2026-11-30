@@ -56,6 +56,8 @@ Module._load = function (request, ...rest) {
                                 return new Promise(() => {});
                             }
                             const session = { apiKey, callbacks, config, inputs: [], sendRealtimeInput: async input => session.inputs.push(input) };
+                            session.toolResponses = [];
+                            session.sendToolResponse = response => session.toolResponses.push(response);
                             session.close = async () => callbacks.onclose({ reason: '' });
                             connections.push(session);
                             callbacks.onopen();
@@ -408,6 +410,311 @@ test('Groq receives the screen answer with the typed follow-up', async t => {
             ['user', 'Shorter'],
         ]
     );
+    await invoke('close-session');
+    storage.setGroqApiKey('');
+});
+
+/** A context folder of about 40,000 characters: over the default limit, under the larger ones. */
+function useLargeFolder(t) {
+    const folder = storage.getDefaultContextDir();
+    fs.mkdirSync(folder, { recursive: true });
+    const notes = path.join(folder, 'large.txt');
+    fs.writeFileSync(notes, `${'long text '.repeat(2000)}\nThe launch password is PINEAPPLE.\n${'long text '.repeat(2000)}`);
+    t.after(() => {
+        fs.rmSync(notes);
+        storage.updatePreference('apiContextLimit', 24000);
+        storage.setGroqApiKey('');
+    });
+}
+
+const livePromptOf = connection => connection.config.systemInstruction.parts[0].text;
+const searchToolOf = connection => connection.config.tools.find(tool => tool.functionDeclarations);
+
+test('a higher limit gives Gemini the whole context folder', async t => {
+    useLargeFolder(t);
+    storage.updatePreference('apiContextLimit', 60000);
+    await invoke('initialize-gemini', '', 'interview', 'en-US');
+    const live = connections.at(-1);
+    assert.ok(livePromptOf(live).includes('PINEAPPLE'));
+    assert.equal(searchToolOf(live), undefined);
+
+    await invoke('send-image-content', { data: image, prompt: 'what is this' });
+    assert.ok(httpConfigs.at(-1).systemInstruction.includes('PINEAPPLE'));
+    await invoke('send-text-message', 'launch password');
+    assert.ok(!live.inputs.at(-1).text.includes('PINEAPPLE'), 'no excerpts are needed');
+    await invoke('close-session');
+});
+
+test('Gemini Live searches a folder that is over the limit', async t => {
+    useLargeFolder(t);
+    await invoke('initialize-gemini', '', 'interview', 'en-US');
+    const live = connections.at(-1);
+    assert.equal(searchToolOf(live).functionDeclarations[0].name, 'search_context_folder');
+    assert.ok(livePromptOf(live).includes('call search_context_folder'));
+    assert.ok(!livePromptOf(live).includes('PINEAPPLE'));
+
+    live.callbacks.onmessage({
+        toolCall: { functionCalls: [{ id: 'call-7', name: 'search_context_folder', args: { query: 'launch password' } }] },
+    });
+    const [response] = live.toolResponses.at(-1).functionResponses;
+    assert.equal(response.id, 'call-7');
+    assert.ok(response.response.output.includes('PINEAPPLE'));
+
+    // A typed question gets the excerpts straight away
+    await invoke('send-text-message', 'What is the launch password?');
+    assert.match(live.inputs.at(-1).text, /PINEAPPLE[\s\S]*\[Current question\]:\nWhat is the launch password\?$/);
+    await invoke('close-session');
+});
+
+test('a model that refuses the search function is reconnected without it', async t => {
+    useLargeFolder(t);
+    await invoke('initialize-gemini', '', 'interview', 'en-US');
+    const count = connections.length;
+    connections.at(-1).callbacks.onclose({ reason: 'Function calling is not supported for this model.' });
+
+    const deadline = Date.now() + 10000;
+    while (connections.length === count && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    assert.equal(connections.length, count + 1);
+    assert.equal(searchToolOf(connections.at(-1)), undefined);
+    assert.ok(!livePromptOf(connections.at(-1)).includes('search_context_folder'));
+    await invoke('close-session');
+});
+
+test('typed questions over HTTP carry excerpts that are not saved with the conversation', async t => {
+    useLargeFolder(t);
+    storage.updatePreference('mixedRoutes', { voice: 'cli', screen: 'byok', text: 'byok' });
+    assert.equal((await invoke('initialize-mixed', {})).success, true);
+
+    await invoke('send-text-message', 'launch password');
+    assert.ok(httpContents.at(-1).at(-1).parts[0].text.includes('PINEAPPLE'));
+    await invoke('send-text-message', 'thanks');
+    assert.deepEqual(
+        httpContents.at(-1).map(turn => turn.parts[0].text.includes('PINEAPPLE')),
+        [false, false, false]
+    );
+    await invoke('close-session');
+});
+
+test('with a Groq key the limit stays at the default and excerpts go to Groq', async t => {
+    useLargeFolder(t);
+    const bodies = [];
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+        bodies.push(JSON.parse(options.body));
+        return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: 'groq answer' } }] })}\n\n`, { status: 200 });
+    });
+    storage.updatePreference('apiContextLimit', 100000);
+    storage.setGroqApiKey('groq-key');
+    await invoke('initialize-gemini', '', 'interview', 'en-US');
+    const live = connections.at(-1);
+    assert.equal(searchToolOf(live), undefined, 'Live only transcribes, so it does not search');
+    assert.ok(!livePromptOf(live).includes('PINEAPPLE'));
+
+    // A spoken question
+    live.callbacks.onmessage({ serverContent: { inputTranscription: { text: 'launch password' } } });
+    await new Promise(resolve => setTimeout(resolve, 100));
+    const [system, question] = bodies.at(-1).messages;
+    assert.ok(!system.content.includes('PINEAPPLE'));
+    assert.ok(question.content.includes('PINEAPPLE'));
+    live.callbacks.onmessage({ serverContent: { turnComplete: true } });
+
+    await invoke('send-text-message', 'thanks');
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.deepEqual(
+        bodies
+            .at(-1)
+            .messages.slice(1)
+            .map(message => message.content),
+        ['launch password', 'groq answer', 'thanks']
+    );
+    assert.equal(live.inputs.at(-1).text, 'thanks');
+    await invoke('close-session');
+});
+
+const saved = () => sent.filter(args => args[0] === 'save-conversation-turn').map(args => [args[1].turn.transcription, args[1].turn.ai_response]);
+const says = (live, text) => live.callbacks.onmessage({ serverContent: { outputTranscription: { text } } });
+const ends = (live, event = 'turnComplete') => live.callbacks.onmessage({ serverContent: { [event]: true } });
+
+test('a question typed into Gemini Live is saved with its answer', async () => {
+    await invoke('initialize-gemini', '', 'interview', 'en-US');
+    const live = connections.at(-1);
+    reset();
+
+    await invoke('send-text-message', '  What is a closure?  ');
+    says(live, 'A function ');
+    says(live, 'with its scope.');
+    ends(live, 'generationComplete');
+    ends(live);
+    assert.deepEqual(saved(), [['What is a closure?', 'A function with its scope.']]);
+
+    // The excerpts and the screen answer that travel with a question are not part of the saved one
+    reset();
+    await invoke('send-image-content', { data: image, prompt: 'what is this' });
+    await invoke('send-text-message', 'Shorter');
+    says(live, 'Short.');
+    ends(live);
+    assert.deepEqual(saved(), [['Shorter', 'Short.']]);
+
+    // Later turns are the spoken ones again
+    reset();
+    voiceTurn(live);
+    assert.deepEqual(saved(), [['a question', 'a spoken answer']]);
+    await invoke('close-session');
+});
+
+test('typing while another answer is arriving keeps each question with its own answer', async () => {
+    await invoke('initialize-gemini', '', 'interview', 'en-US');
+    const live = connections.at(-1);
+    reset();
+
+    // A spoken answer is cut off by a typed question
+    live.callbacks.onmessage({ serverContent: { inputTranscription: { text: 'spoken one' }, outputTranscription: { text: 'half of ' } } });
+    await invoke('send-text-message', 'typed one');
+    says(live, 'the answer');
+    ends(live, 'interrupted');
+    ends(live);
+    says(live, 'typed answer');
+    ends(live);
+    assert.deepEqual(saved(), [
+        ['spoken one', 'half of the answer'],
+        ['typed one', 'typed answer'],
+    ]);
+
+    // Typed after an answer was generated but before its turn ended
+    reset();
+    await invoke('send-text-message', 'first');
+    says(live, 'first answer');
+    ends(live, 'generationComplete');
+    await invoke('send-text-message', 'second');
+    ends(live);
+    says(live, 'second answer');
+    ends(live);
+    assert.deepEqual(saved(), [
+        ['first', 'first answer'],
+        ['second', 'second answer'],
+    ]);
+    await invoke('close-session');
+});
+
+test('a typed question that got no answer does not label a later spoken one', async () => {
+    await invoke('initialize-gemini', '', 'interview', 'en-US');
+    const live = connections.at(-1);
+    reset();
+
+    await invoke('send-text-message', 'never answered');
+    voiceTurn(live);
+    assert.deepEqual(saved(), [['a question', 'a spoken answer']]);
+
+    // Nor does it travel into the next session
+    await invoke('send-text-message', 'left behind');
+    await invoke('close-session');
+    await invoke('initialize-gemini', '', 'interview', 'en-US');
+    reset();
+    says(connections.at(-1), 'a greeting');
+    ends(connections.at(-1));
+    assert.deepEqual(saved(), []);
+    await invoke('close-session');
+});
+
+const hears = (live, text) => live.callbacks.onmessage({ serverContent: { inputTranscription: { text } } });
+
+test('a question that starts before the previous turn has ended is saved', async () => {
+    await invoke('initialize-gemini', '', 'interview', 'en-US');
+    const live = connections.at(-1);
+    reset();
+
+    // Said while the finished answer is still being played
+    hears(live, 'first question');
+    says(live, 'first answer');
+    ends(live, 'generationComplete');
+    hears(live, 'second question');
+    ends(live);
+    says(live, 'second answer');
+    ends(live, 'generationComplete');
+    ends(live);
+
+    // Said over an answer, which cuts it off
+    hears(live, 'third question');
+    says(live, 'half of the');
+    hears(live, 'fourth question');
+    ends(live, 'interrupted');
+    ends(live);
+    says(live, 'fourth answer');
+    ends(live);
+
+    assert.deepEqual(saved(), [
+        ['first question', 'first answer'],
+        ['second question', 'second answer'],
+        ['third question', 'half of the'],
+        ['fourth question', 'fourth answer'],
+    ]);
+
+    // Late words of a finished answer do not spill into the next one
+    reset();
+    hears(live, 'fifth question');
+    says(live, 'fifth answer');
+    ends(live, 'generationComplete');
+    says(live, ' (late)');
+    ends(live);
+    hears(live, 'sixth question');
+    says(live, 'sixth answer');
+    ends(live);
+    assert.deepEqual(saved(), [
+        ['fifth question', 'fifth answer'],
+        ['sixth question', 'sixth answer'],
+    ]);
+    await invoke('close-session');
+});
+
+test('a Groq request that is never answered ends with a message', async t => {
+    t.mock.method(globalThis, 'fetch', () => new Promise(() => {}));
+    storage.setGroqApiKey('groq-key');
+    storage.updatePreference('mixedRoutes', { voice: 'cli', screen: 'byok', text: 'byok' });
+    assert.equal((await invoke('initialize-mixed', {})).success, true);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+
+    const pending = invoke('send-image-content', { data: image, prompt: 'what is this' });
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(60000);
+    assert.deepEqual(await pending, { success: false, error: 'Groq did not answer in time' });
+
+    t.mock.timers.reset();
+    await invoke('close-session');
+    storage.setGroqApiKey('');
+});
+
+test('a long Groq answer that keeps arriving is not cut off', async t => {
+    let stream = null;
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+        const body = new ReadableStream({
+            start(controller) {
+                stream = controller;
+                options.signal.addEventListener('abort', () => controller.error(options.signal.reason));
+            },
+        });
+        return new Response(body, { status: 200 });
+    });
+    storage.setGroqApiKey('groq-key');
+    storage.updatePreference('mixedRoutes', { voice: 'cli', screen: 'byok', text: 'byok' });
+    assert.equal((await invoke('initialize-mixed', {})).success, true);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const settle = async () => {
+        for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+    };
+
+    const pending = invoke('send-image-content', { data: image, prompt: 'what is this' });
+    await settle();
+    // Three parts, 40 seconds apart: two minutes in all
+    for (const part of ['one ', 'two ', 'three']) {
+        t.mock.timers.tick(40000);
+        stream.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`));
+        await settle();
+    }
+    stream.close();
+    assert.equal((await pending).text, 'one two three');
+
+    t.mock.timers.reset();
     await invoke('close-session');
     storage.setGroqApiKey('');
 });

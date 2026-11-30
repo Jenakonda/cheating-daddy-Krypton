@@ -31,4 +31,15 @@ function getMixedRequirements(routes) {
     };
 }
 
-module.exports = { ROUTE_TASKS, DEFAULT_MIXED_ROUTES, normalizeMixedRoutes, resolveProvider, getMixedRequirements };
+/**
+ * Whether a session lists the recognised speech: only when this computer transcribes it.
+ * Voice over the API goes to Gemini Live, which sends no lines to the transcript panel.
+ * `cliWhisper` is the CLI setting; a mixed session that sends voice to the CLI always uses Whisper.
+ */
+function hasLiveTranscript(mode, routes, cliWhisper = true) {
+    const voice = resolveProvider(mode, routes, 'voice');
+    if (voice === 'local') return true;
+    return voice === 'cli' && (mode === 'mixed' || cliWhisper !== false);
+}
+
+module.exports = { ROUTE_TASKS, DEFAULT_MIXED_ROUTES, normalizeMixedRoutes, resolveProvider, getMixedRequirements, hasLiveTranscript };

@@ -19,6 +19,7 @@ import {
     GEMINI_MODEL_PRESETS,
     GEMINI_LIVE_MODEL_PRESETS,
     geminiModelChoices,
+    API_CONTEXT_LIMIT_OPTIONS,
     MODE_OPTIONS,
     MIXED_ROUTE_FIELDS,
 } from './main/options.js';
@@ -45,6 +46,7 @@ export class MainView extends LitElement {
         _openaiKey: { state: true },
         _geminiLiveModel: { state: true },
         _geminiModel: { state: true },
+        _apiContextLimit: { state: true },
         _geminiModelLists: { state: true },
         _geminiCustomFields: { state: true },
         _geminiModelStatus: { state: true },
@@ -113,6 +115,7 @@ export class MainView extends LitElement {
         this._openaiKey = '';
         this._geminiLiveModel = 'gemini-3.8-live';
         this._geminiModel = 'gemini-3.8-flash';
+        this._apiContextLimit = API_CONTEXT_LIMIT_OPTIONS[0].value;
         this._geminiModelLists = null;
         this._geminiCustomFields = {};
         this._geminiModelStatus = '';
@@ -231,6 +234,7 @@ export class MainView extends LitElement {
             this._selectedLanguage = prefs.selectedLanguage || this.selectedLanguage || 'auto';
             this._responseLanguage = prefs.responseLanguage || 'auto';
             this._contextFolderEnabled = prefs.contextFolderEnabled ?? true;
+            this._apiContextLimit = Number(prefs.apiContextLimit) || API_CONTEXT_LIMIT_OPTIONS[0].value;
             this._selectedDisplayId = prefs.selectedDisplayId || '';
 
             this.requestUpdate();
@@ -412,6 +416,8 @@ export class MainView extends LitElement {
         this._cliError = '';
         this._startError = '';
         await cheatingDaddy.storage.updatePreference('providerMode', mode);
+        // "Full" or "Smart search" depends on the mode
+        this._refreshContextFolder(false);
         if (this._usesCli()) {
             this._refreshCliStatus();
         }
@@ -429,8 +435,17 @@ export class MainView extends LitElement {
     }
 
     async _saveGroqKey(val) {
+        const changesProvider = Boolean(val) !== Boolean(this._groqKey);
         this._groqKey = val;
         await cheatingDaddy.storage.setGroqApiKey(val);
+        if (changesProvider) this._refreshContextFolder(false);
+        this.requestUpdate();
+    }
+
+    async _saveApiContextLimit(val) {
+        this._apiContextLimit = Number(val);
+        await cheatingDaddy.storage.updatePreference('apiContextLimit', this._apiContextLimit);
+        this._refreshContextFolder(false);
         this.requestUpdate();
     }
 
@@ -1124,6 +1139,20 @@ export class MainView extends LitElement {
                         ${this._geminiModelStatus ? html`<div>${this._geminiModelStatus}</div>` : ''}
                     </div>
                     <div class="config-note">The screen analysis model is used when no Groq API key is set.</div>
+
+                    <div class="form-group" data-field="context-limit">
+                        <label class="form-label">Context folder sent in full, up to</label>
+                        <select @change=${e => this._saveApiContextLimit(e.target.value)}>
+                            ${API_CONTEXT_LIMIT_OPTIONS.map(
+                                option =>
+                                    html`<option value=${option.value} .selected=${option.value === this._apiContextLimit}>${option.label}</option>`
+                            )}
+                        </select>
+                        <div class="form-hint">
+                            A larger folder is searched for matching excerpts. A higher limit uses more of your Gemini quota. With a Groq key, Groq
+                            answers and the limit stays at 24,000.
+                        </div>
+                    </div>
                 </div>
             </details>
 

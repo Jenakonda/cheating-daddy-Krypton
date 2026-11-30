@@ -1,4 +1,5 @@
 const { isCustomPresetId, buildPresetPromptParts } = require('./presets');
+const { SEARCH_TOOL_NAME } = require('./api-context');
 
 const profilePrompts = {
     interview: {
@@ -261,15 +262,20 @@ const VOICE_TRANSCRIPTION_RULES = `**VOICE TRANSCRIPTION (STT) INPUT RULES:**
 - **Assumed question:** only when you had to reinterpret the wording, finish the response with one short extra line in the response language, in italics, that states the question you assumed, for example: *Припускаю, що питання: «Скільки мегабайт у терабайті?»*. When the question was clear, add nothing.`;
 
 // What the model is told about a folder that is too large to include in full. Only a provider that
-// searches the files for each question (excerptsAttached) may promise that more text will follow.
+// searches the files for each question (excerptsAttached) may promise that more text will follow, and only
+// one that has the search function (searchTool) may be told to call it.
 function describeLargeFolder(folderContext) {
     if (folderContext.mode !== 'rag') {
         return '';
     }
     if (folderContext.excerptsAttached) {
-        return ' Additional matching excerpts from larger files are attached automatically per question.';
+        return ' Additional matching excerpts from larger files are attached automatically per question. You cannot see the rest, so never invent what these files say.';
     }
-    return ' The folder is too large to include in full: below are only its file names, with short opening excerpts where they fit. You cannot see the rest, so never invent what these files say; when they do not cover the question, answer from general knowledge.';
+    const summaryOnly = ' The folder is too large to include in full: below are only its file names, with short opening excerpts where they fit.';
+    if (folderContext.searchTool) {
+        return `${summaryOnly} You cannot see the rest until you search it: before answering anything these files might cover, call ${SEARCH_TOOL_NAME} with a few keywords in the language of the files. Never invent what the files say; when the search finds nothing relevant, answer from general knowledge.`;
+    }
+    return `${summaryOnly} You cannot see the rest, so never invent what these files say; when they do not cover the question, answer from general knowledge.`;
 }
 
 function buildSystemPrompt(promptParts, customPrompt = '', googleSearchEnabled = true, responseLanguage = 'auto', folderContext = null) {
