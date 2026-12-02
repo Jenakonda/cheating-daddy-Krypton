@@ -1,14 +1,10 @@
-## Cheating Daddy 0.14.1 — Speech language for Gemini Live
+## Cheating Daddy 0.14.2 — Fewer refusals outside the context
 
 ### Fixed
 
-- In **API** mode, and in **Mixed** mode with voice on the API, Gemini Live was not told the **Speech Language** and guessed it for every phrase, so short phrases were often written down in another language. The chosen language is now sent as a hint. **Auto-detect** sends none.
+- The AI could refuse a question that your role or context files did not cover, for example "I specialize in exam questions". The prompt now says that the role and the files are help, not a limit: such a question is answered from general knowledge, and when the AI is not sure of a fact it says so instead of guessing. Your own instructions still take precedence and can restrict the AI.
 
-### Added
-
-- Your **Vocabulary hints** are sent to Gemini Live too, and can be edited under **Home → Gemini** (separate the words with commas).
-
-Google treats both as hints, so a phrase can still be recognised wrongly. If Gemini refuses them, the app connects without them.
+Instructions written inside a context file count as your own instructions, so a line such as "Do not name philosophers" is still followed. Remove it from the file if you want names.
 
 ### Install
 
