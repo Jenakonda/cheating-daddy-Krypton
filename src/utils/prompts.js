@@ -261,6 +261,14 @@ const VOICE_TRANSCRIPTION_RULES = `**VOICE TRANSCRIPTION (STT) INPUT RULES:**
 - **Garbled wording:** if a message does not make sense as written, it was probably misheard. Before answering, work out which similar-sounding words (also from another language, or technical terms) would turn it into a normal, sensible question for this situation (for example, "скільки мегабайт ви витрабайте" most likely means "скільки мегабайт у терабайті"), and answer that question. Do not answer the garbled wording literally and do not invent your own experience, projects or workplace to fit it.
 - **Assumed question:** only when you had to reinterpret the wording, finish the response with one short extra line in the response language, in italics, that states the question you assumed, for example: *Припускаю, що питання: «Скільки мегабайт у терабайті?»*. When the question was clear, add nothing.`;
 
+// Models given a role and files tend to treat them as the limit of what they may talk about
+const SCOPE_RULES = `**SCOPE:**
+- Your role and the reference materials show how to help. They are not a list of the only things you may answer.
+- Answer every question you are asked from your general knowledge, in the same short style, also when the user-provided context and the files do not mention it or it is outside your role.
+- Never refuse, and never say that a question is outside the topic, the context, the files or your role. Use the files when they help.
+- When you are not sure of a fact, say so in a few words instead of guessing a number or a name.
+- The user's own instructions below take precedence over these defaults.`;
+
 // What the model is told about a folder that is too large to include in full. Only a provider that
 // searches the files for each question (excerptsAttached) may promise that more text will follow, and only
 // one that has the search function (searchTool) may be told to call it.
@@ -286,6 +294,8 @@ function buildSystemPrompt(promptParts, customPrompt = '', googleSearchEnabled =
         sections.push('\n\n', languageRule);
     }
 
+    sections.push('\n\n', SCOPE_RULES);
+
     // Only add search usage section if Google Search is enabled
     if (googleSearchEnabled) {
         sections.push('\n\n', promptParts.searchUsage);
@@ -296,7 +306,7 @@ function buildSystemPrompt(promptParts, customPrompt = '', googleSearchEnabled =
     if (folderContext && folderContext.inlineText) {
         const ragNote = describeLargeFolder(folderContext);
         sections.push(
-            '\n\nReference materials from Context Folder (ground answers in these files when relevant; keep answers concise unless asked for details.',
+            '\n\nReference materials from Context Folder (use these files when relevant, but they do not limit what you may answer; keep answers concise unless asked for details.',
             ragNote,
             ')\n-----\n',
             folderContext.inlineText,

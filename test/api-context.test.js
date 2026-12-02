@@ -76,6 +76,20 @@ test('every function call gets a response with its id', () => {
     assert.equal(answerToolCall(null, { id: 'x', name: SEARCH_TOOL_NAME, args: { query: 'a b' } }).id, 'x');
 });
 
+test('the role and the files are not presented as the limit of what may be answered', () => {
+    const { profilePrompts } = require('../src/utils/prompts');
+    for (const profile of Object.keys(profilePrompts)) {
+        for (const folder of [null, largeFolder]) {
+            const prompt = getSystemPrompt(profile, 'MY-OWN-RULE', false, 'auto', folder);
+            assert.equal(prompt.split('**SCOPE:**').length, 2, `${profile}: the scope rule appears once`);
+            assert.match(prompt, /Never refuse, and never say that a question is outside/);
+            // The user's own instructions come after the default and so can restrict it
+            assert.ok(prompt.indexOf('**SCOPE:**') < prompt.indexOf('MY-OWN-RULE'), profile);
+        }
+    }
+    assert.match(getSystemPrompt('exam', '', false, 'auto', largeFolder), /they do not limit what you may answer/);
+});
+
 test('the model is told to search only when it has the function', () => {
     assert.equal(CONTEXT_SEARCH_TOOL.functionDeclarations[0].behavior, 'BLOCKING');
     const prompt = notes => getSystemPrompt('interview', '', false, 'auto', { ...largeFolder, ...notes });
