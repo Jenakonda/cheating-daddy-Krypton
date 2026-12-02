@@ -164,6 +164,7 @@ Drop files into the context folder right from **Home** or **AI Customization**.
 - **Full** (up to 24,000 chars): everything is loaded into the session context, in CLI and API modes. For Gemini over the API you can raise the limit to 60,000 or 100,000 under **Home → Gemini**; a larger context uses more of your quota. With a Groq key, Groq answers and the limit stays at 24,000.
 - **Smart search** (over the limit): a compact catalog goes into the prompt, and the best matching chunks (`[Context: file · Slide/Page]`) are attached to typed and spoken questions in CLI mode, to typed questions over the API, and to everything you ask Groq by text or voice. For spoken questions **Gemini Live** searches the folder itself with a function call. Screen analysis gets only the catalog. The search matches words rather than meaning, so use the terms of your files.
 - **Local mode** switches to the catalog above 10,000 chars.
+- **Not a limit.** The files and the preset help the AI but do not restrict its topics: a question they do not cover is answered from general knowledge. Instructions you write inside a file or in AI Customization are followed, so they can restrict the answers.
 
 <br />
 
