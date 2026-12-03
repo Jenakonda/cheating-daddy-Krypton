@@ -4,84 +4,161 @@
 
 # Cheating Daddy
 
-**CLI & Offline Whisper Edition**
+**An open-source AI companion for meetings, study and speeches**
 
-An open-source desktop AI assistant for meetings and study. It transcribes speech, analyzes your screen when you ask,
-and answers using your own **Claude Pro** or **Google AI Pro** subscription, your own **API keys**, a mix of both — or fully offline. A built-in teleprompter scrolls your own speeches while you talk.
+It listens, looks at your screen when you ask, and answers with the AI **you** choose:<br />
+your Claude or Google AI Pro subscription, your own API keys, or a model running entirely on your PC.
 
-[![Release](https://img.shields.io/github/v/release/Jenakonda/cheating-daddy-Modify?style=flat-square&color=8b9cff)](https://github.com/Jenakonda/cheating-daddy-Modify/releases)
-[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-8b9cff?style=flat-square)](LICENSE)
-![Platform](https://img.shields.io/badge/platform-Windows-2c2c32?style=flat-square)
-![Electron](https://img.shields.io/badge/Electron-30-2c2c32?style=flat-square&logo=electron&logoColor=white)
+[**Download**](https://github.com/Jenakonda/cheating-daddy-Modify/releases/latest) ·
+[**Modes**](#four-ways-to-think) ·
+[**Teleprompter**](#teleprompter) ·
+[**Themes**](#nine-looks) ·
+[**Quick start**](#quick-start) ·
+[**Shortcuts**](#keyboard-shortcuts) ·
+[**Privacy**](#privacy-and-local-data)
 
-[**Download**](https://github.com/Jenakonda/cheating-daddy-Modify/releases) ·
-[Quick start](#-quick-start) ·
-[Features](#-features) ·
-[Shortcuts](#-keyboard-shortcuts) ·
-[Privacy](#-privacy--local-data)
+[![Release](https://img.shields.io/github/v/release/Jenakonda/cheating-daddy-Modify?style=flat-square&color=8b9cff&label=release)](https://github.com/Jenakonda/cheating-daddy-Modify/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/Jenakonda/cheating-daddy-Modify/ci.yml?branch=master&style=flat-square&label=tests)](https://github.com/Jenakonda/cheating-daddy-Modify/actions)
+![Platform](https://img.shields.io/badge/platform-Windows-1e293b?style=flat-square)
+![Electron](https://img.shields.io/badge/Electron-30-1e293b?style=flat-square&logo=electron&logoColor=white)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-2563eb?style=flat-square)](LICENSE)
 
-<br />
+<img src="docs/media/hero.svg" width="100%" alt="The app in motion: choosing a provider, an answer arriving during a session, and the teleprompter scrolling" />
 
-<img src="docs/screenshots/home.png" alt="Home screen" width="760" />
+<sub>Animated from real screens of the app. Everything shown is invented sample data.</sub>
 
 </div>
 
 <br />
 
-## ✨ Features
-
-|                             |                                                                                                                                 |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| 🖥️ **Transparent overlay**  | Always-on-top window with content protection — hidden from screen shares and screenshots on Windows.                            |
-| 🎙️ **Local voice-to-text**  | `whisper.cpp` with Vulkan GPU acceleration and a safe CPU fallback. No STT API keys.                                            |
-| 🧠 **Bring your own AI**    | Claude Code CLI, Google Antigravity CLI (`agy`), Gemini / Groq keys, or a local GGUF model.                                     |
-| 🔀 **Mixed mode**           | Choose per task: for example voice over Gemini Live and screen analysis through your CLI subscription.                          |
-| 🔑 **Backup API keys**      | Add any number of Gemini and Groq keys; the next one takes over when a key is rate-limited or rejected.                         |
-| 🎛️ **Model choice**         | Pick the Gemini models yourself, type any model ID, or load the list your key can use.                                          |
-| 🔁 **Live provider switch** | Swap between Claude and Gemini mid-session with context preserved, plus auto-fallback on rate limits.                           |
-| 📂 **Context folder**       | Drop slides, PDFs, docs and notes — answers are grounded in your own material.                                                  |
-| 🎯 **Presets**              | Job interview, exam, meeting, sales call, presentation, negotiation — plus your own custom presets with saved instructions.     |
-| 📜 **Teleprompter**         | Keep your speeches and read them while they scroll by themselves or by hand.                                                    |
-| 📝 **Live transcript**      | See what was heard (You / Speaker) in CLI (with Whisper) and Local sessions. Fix a word with **Edit**, or send it with **Ask**. |
-| 📋 **Copy & export**        | Copy any answer or a single code block, or export a whole session from History as a Markdown file.                              |
-| ✂️ **Quick follow-ups**     | **Shorter**, **More detail** and **Code example** buttons refine the latest answer without typing.                              |
-| 🖼️ **Paste a screenshot**   | `Ctrl+V` attaches a picture from the clipboard; press Enter, or add a question first.                                           |
-| 🖥️ **Monitor choice**       | With two or more monitors, choose which one **Analyze Screen** sees, even during a session.                                     |
-| ⏸️ **Pause listening**      | Stop sending audio with one button or shortcut; a small level meter shows that sound is coming in.                              |
-| 🟢 **Subscription status**  | A status dot on the provider pill shows whether Claude or Gemini is working, rate-limited or needs sign-in.                     |
-| 🗂️ **Data control**         | See what is stored and how big it is, clear it by category, and auto-delete old history after 7, 30 or 90 days.                 |
-| 🌍 **Multilingual**         | Auto-detect speech language; pick the response language (including Ukrainian).                                                  |
-| 🎤 **Better recognition**   | Switch to the Large v3 Turbo model for non-English speech and add vocabulary hints for names and terms.                         |
-| ⌨️ **Keyboard-first**       | Global shortcuts you can rebind in Settings.                                                                                    |
+<img src="docs/media/highlights.svg" width="100%" alt="Highlights: answers as you listen, bring your own AI, context folder, teleprompter, local speech to text, no telemetry" />
 
 <br />
+
+## Four ways to think
+
+<img src="docs/media/modes.svg" width="100%" alt="Voice, screen and typed questions go through your preset and context to a CLI subscription, API keys or a local model" />
+
+| Mode                | Needs                       | Good for                                                                   |
+| ------------------- | --------------------------- | -------------------------------------------------------------------------- |
+| **CLI** _(default)_ | Claude Pro / Google AI Pro  | No API keys. Claude models + effort, all live `agy` models, auto-fallback. |
+| **API**             | Gemini Live / Groq API keys | The fastest voice answers, with your own keys and the models you choose.   |
+| **Local AI**        | Nothing, runs on your PC    | Fully offline: `llama.cpp` language model + `whisper.cpp` transcription.   |
+| **Mixed**           | A CLI and API keys          | A different provider for voice questions, screen analysis and typed input. |
+
+Switch modes with the tabs at the top of **Home**.
+
+<details>
+<summary><b>Details of the API and Mixed modes</b></summary>
+
+<br />
+
+- **Models.** The defaults are `gemini-3.8-live` (voice) and `gemini-3.8-flash` (screen analysis). Google retires models from time to time: choose another one on Home. A busy screen analysis model is retried and then replaced by a backup model, and the answer says so.
+- **Speech recognition.** Gemini Live receives the **Speech Language** from Settings and your **Vocabulary hints** (**Home → Gemini**, separated by commas). Google treats them as hints, so a phrase, especially a short one, can still be written in another language. **Auto-detect** sends no language.
+- **Backup keys.** Press **+ Add backup key** under Gemini or Groq. Google counts Gemini limits per project, so keys from the same project share one quota.
+- **Long sessions.** A dropped Gemini Live connection is reconnected and the conversation resumed.
+- **Mixed mode context.** The CLI receives what the API answered. Gemini Live does not hear about CLI answers to spoken questions, and learns a screen analysis answer only with your next typed message.
+
+</details>
+
+<br />
+
+## Teleprompter
+
+<table>
+<tr>
+<td width="58%">
+<img src="docs/media/teleprompter.svg" width="100%" alt="A speech scrolling past the reading line" />
+</td>
+<td width="42%">
+
+**Write it once, read it calmly.**
+
+Open **Teleprompter** in the sidebar, write or paste a speech, and press **Start**.
+
+- Scrolls at **60–220 words per minute**, after an optional 3-2-1
+- Or move **line by line**, with the wheel, arrows or a clicker
+- Reads `.txt` `.md` `.docx` `.pdf` and more
+- From `.pptx` it takes your **speaker notes**
+- `[Notes in brackets]` are highlighted, not counted
+
+</td>
+</tr>
+</table>
+
+<details>
+<summary><b>Everything about the teleprompter, and its keys</b></summary>
+
+<br />
+
+- **Scripts** are saved as you type. **Import file** reads `.txt`, `.md`, `.docx`, `.pdf`, `.odt`, `.odp`, `.rtf`, `.html` and `.pptx`; from a presentation it takes the speaker notes, one part per slide.
+- A line in `[square brackets]` is a note to yourself: it is highlighted and not counted in the reading time.
+- **Auto** scrolls by itself; a click on the text starts and pauses it. **Manual** moves line by line. The mouse wheel works in both.
+- Text size, column width and speed are remembered. The remaining time and a progress bar show where you are; click the bar to jump.
+
+| In the teleprompter      | Keys                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Play / pause (Auto)      | <kbd>Space</kbd>, <kbd>Ctrl</kbd> + <kbd>Enter</kbd>, <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd>                                     |
+| Previous / next line     | <kbd>↑</kbd> / <kbd>↓</kbd>, <kbd>PageUp</kbd> / <kbd>PageDown</kbd> (presentation clickers), <kbd>Ctrl</kbd> + <kbd>[</kbd> / <kbd>]</kbd> |
+| Scroll a little          | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd>                                                                            |
+| Slower / faster          | <kbd>←</kbd> / <kbd>→</kbd>                                                                                                                 |
+| From the start / go back | <kbd>Home</kbd> / <kbd>Esc</kbd>                                                                                                            |
+
+The keys with <kbd>Ctrl</kbd> also work while another app is in front; the others need the window to be focused. On macOS use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.
+
+</details>
+
+<br />
+
+## Your material in the answers
+
+Drop files into the **context folder** from **Home** or **AI Customization**, and answers are grounded in your own slides, documents and notes.
+
+`.pptx` slides and speaker notes · `.odp` · `.pdf` per page · `.docx` · `.odt` · `.rtf` · `.xlsx` · `.html` · `.md` · `.txt` · `.csv` · `.json` · `.yaml` · source code
+
+<details>
+<summary><b>Full text or smart search: how a large folder is handled</b></summary>
+
+<br />
+
+- **Full** (up to 24,000 chars): everything is loaded into the session context, in CLI and API modes. For Gemini over the API you can raise the limit to 60,000 or 100,000 under **Home → Gemini**; a larger context uses more of your quota. With a Groq key, Groq answers and the limit stays at 24,000.
+- **Smart search** (over the limit): a compact catalog goes into the prompt, and the best matching chunks (`[Context: file · Slide/Page]`) are attached to typed and spoken questions in CLI mode, to typed questions over the API, and to everything you ask Groq by text or voice. For spoken questions **Gemini Live** searches the folder itself with a function call. Screen analysis gets only the catalog. The search matches words rather than meaning, so use the terms of your files.
+- **Local mode** switches to the catalog above 10,000 chars.
+- **Not a limit.** The files and the preset help the AI but do not restrict its topics: a question they do not cover is answered from general knowledge. Instructions you write inside a file or in AI Customization are followed, so they can restrict the answers.
+
+</details>
+
+<br />
+
+## Nine looks
+
+Change the whole mood in **Settings → Appearance**: pick a theme and set how see-through the window is.
+
+<img src="docs/media/styles.svg" width="100%" alt="Nine theme cards spread into a fan, close into a deck, and are dealt one after another" />
 
 <div align="center">
-<img src="docs/screenshots/mixed.png" alt="Mixed mode: choose a provider per task" width="49%" />
-<img src="docs/screenshots/keys.png" alt="Backup API keys and Gemini model choice" width="49%" />
-<img src="docs/screenshots/live.png" alt="Live session with transcript" width="49%" />
-<img src="docs/screenshots/ai-context.png" alt="Custom presets" width="49%" />
-<img src="docs/screenshots/settings.png" alt="Settings" width="49%" />
-<img src="docs/screenshots/data.png" alt="Data and storage" width="49%" />
+
+**Dark** · **Light** · **Midnight Blue** · **Sepia** · **Catppuccin Mocha** · **Gruvbox Dark** · **Rosé Pine** · **Solarized Dark** · **Tokyo Night**
+
 </div>
+
+**Presets** shape the answers: job interview, exam, meeting, sales call, presentation or negotiation, plus your own with saved instructions.
 
 <br />
 
-## 🚀 Quick start
+## Quick start
 
-### Option 1 — Windows installer or portable ZIP (no Node.js needed)
+### Windows installer or portable ZIP
 
-1. Download **`Cheating-Daddy-Setup.exe`** (installer) or **`Cheating.Daddy-win32-x64-*.zip`** (portable) from the [**Releases**](https://github.com/Jenakonda/cheating-daddy-Modify/releases) page.
+1. Download **`Cheating-Daddy-Setup.exe`** or **`Cheating.Daddy-win32-x64-*.zip`** from the [**latest release**](https://github.com/Jenakonda/cheating-daddy-Modify/releases/latest). No Node.js needed.
 2. Run the installer, or extract the ZIP and start `Cheating Daddy.exe`.
     > First launch on an unsigned build: Windows SmartScreen → **More info** → **Run anyway**.
 3. On **Home**, pick a mode with the tabs at the top:
     - **CLI:** under **CLI Availability**, click **Install & Sign In** on the **Claude CLI** or **Gemini (`agy`)** card. The CLI is installed and you sign in with your subscription in one click.
     - **API:** open the **Gemini** section and paste your [API key](https://aistudio.google.com/apikey).
 
-### Option 2 — Run from source
-
 <details>
-<summary><b>Show developer setup</b></summary>
+<summary><b>Run from source</b></summary>
 
 <br />
 
@@ -114,28 +191,7 @@ npm start
 
 <br />
 
-## 🤖 AI provider modes
-
-| Mode                | Needs                       | Good for                                                                   |
-| ------------------- | --------------------------- | -------------------------------------------------------------------------- |
-| **CLI** _(default)_ | Claude Pro / Google AI Pro  | No API keys. Claude models + effort, all live `agy` models, auto-fallback. |
-| **API**             | Gemini Live / Groq API keys | The fastest voice answers, with your own keys and the models you choose.   |
-| **Local AI**        | Nothing — runs on your PC   | Fully offline: `llama.cpp` language model + `whisper.cpp` transcription.   |
-| **Mixed**           | A CLI and API keys          | A different provider for voice questions, screen analysis and typed input. |
-
-Switch modes with the tabs at the top of **Home**.
-
-**API and Mixed modes**
-
-- **Models.** The defaults are `gemini-3.8-live` (voice) and `gemini-3.8-flash` (screen analysis). Google retires models from time to time: choose another one on Home. A busy screen analysis model is retried and then replaced by a backup model, and the answer says so.
-- **Speech recognition.** Gemini Live receives the **Speech Language** from Settings and your **Vocabulary hints** (**Home → Gemini**, separated by commas). Google treats them as hints, so a phrase, especially a short one, can still be written in another language. **Auto-detect** sends no language.
-- **Backup keys.** Press **+ Add backup key** under Gemini or Groq. Google counts Gemini limits per project, so keys from the same project share one quota.
-- **Long sessions.** A dropped Gemini Live connection is reconnected and the conversation resumed.
-- **Mixed mode context.** The CLI receives what the API answered. Gemini Live does not hear about CLI answers to spoken questions, and learns a screen analysis answer only with your next typed message.
-
-<br />
-
-## 🧰 During a session
+## During a session
 
 - **Speaking during an answer.** In **CLI** and **Local** modes, what is said while an answer is being generated is sent to the model as one message right after it.
 - **Pause.** **Listen** in the top bar (or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd>) switches to **Paused**: no audio goes to transcription or to the AI until you resume. The audio devices stay open. Typing, **Analyze Screen** and paste keep working.
@@ -143,35 +199,28 @@ Switch modes with the tabs at the top of **Home**.
 - **Choose the monitor.** With two or more monitors, a selector appears on Home and in the top bar. Switching does not restart audio.
 - **Refine an answer.** The follow-up buttons ask in your response language. They work on the latest answer, including a screen analysis or a pasted screenshot: when typed input goes to the API, that answer is sent along with your next typed message.
 
-<br />
-
-## 📜 Teleprompter
-
-Open **Teleprompter** in the sidebar, write or paste a speech, and press **Start**.
-
-<div align="center">
-<img src="docs/screenshots/teleprompter-editor.png" alt="Teleprompter scripts and editor" width="49%" />
-<img src="docs/screenshots/teleprompter.png" alt="Teleprompter reading screen with the reading line and controls" width="49%" />
-</div>
-
-- **Scripts** are saved as you type. **Import file** reads `.txt`, `.md`, `.docx`, `.pdf`, `.odt`, `.odp`, `.rtf`, `.html` and `.pptx`; from a presentation it takes the **speaker notes**, one part per slide.
-- A line in `[square brackets]` is a note to yourself: it is highlighted and not counted in the reading time.
-- **Auto** scrolls at 60–220 words per minute, after an optional 3-2-1 countdown; a click on the text starts and pauses it. **Manual** moves line by line. The mouse wheel works in both.
-- Text size, column width and speed are remembered. The remaining time and a progress bar show where you are; click the bar to jump.
-
-| In the teleprompter      | Keys                                                                                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Play / pause (Auto)      | <kbd>Space</kbd>, <kbd>Ctrl</kbd> + <kbd>Enter</kbd>, <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd>                                     |
-| Previous / next line     | <kbd>↑</kbd> / <kbd>↓</kbd>, <kbd>PageUp</kbd> / <kbd>PageDown</kbd> (presentation clickers), <kbd>Ctrl</kbd> + <kbd>[</kbd> / <kbd>]</kbd> |
-| Scroll a little          | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd>                                                                            |
-| Slower / faster          | <kbd>←</kbd> / <kbd>→</kbd>                                                                                                                 |
-| From the start / go back | <kbd>Home</kbd> / <kbd>Esc</kbd>                                                                                                            |
-
-The keys with <kbd>Ctrl</kbd> also work while another app is in front; the others need the window to be focused. On macOS use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.
+<details>
+<summary><b>All the other features</b></summary>
 
 <br />
 
-## 🎙️ Offline voice transcription
+| Feature                  | What it does                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Transparent overlay**  | Always-on-top window with content protection — hidden from screen shares and screenshots on Windows.                            |
+| **Live transcript**      | See what was heard (You / Speaker) in CLI (with Whisper) and Local sessions. Fix a word with **Edit**, or send it with **Ask**. |
+| **Live provider switch** | Swap between Claude and Gemini mid-session with context preserved, plus auto-fallback on rate limits.                           |
+| **Subscription status**  | A status dot on the provider pill shows whether Claude or Gemini is working, rate-limited or needs sign-in.                     |
+| **Copy and export**      | Copy any answer or a single code block, or export a whole session from History as a Markdown file.                              |
+| **Multilingual**         | Auto-detect speech language; pick the response language (including Ukrainian).                                                  |
+| **Better recognition**   | Switch to the Large v3 Turbo model for non-English speech and add vocabulary hints for names and terms.                         |
+| **Data control**         | See what is stored and how big it is, clear it by category, and auto-delete old history after 7, 30 or 90 days.                 |
+| **Keyboard-first**       | Global shortcuts you can rebind in Settings.                                                                                    |
+
+</details>
+
+<br />
+
+## Offline voice transcription
 
 Verified `whisper.cpp` binaries and quantized models (`small-q5_1`, `base-q5_1`, `large-v3-turbo-q5_0`, …) are downloaded automatically when you start your first session. Vulkan GPU acceleration is enabled on supported Windows GPUs and falls back to CPU (`-ng`) if GPU initialization fails.
 
@@ -183,19 +232,7 @@ Verified `whisper.cpp` binaries and quantized models (`small-q5_1`, `base-q5_1`,
 
 <br />
 
-## 📂 Context folder
-
-Drop files into the context folder right from **Home** or **AI Customization**.
-
-- **Formats:** `.pptx` (slides + speaker notes), `.odp`, `.pdf` (per page, Unicode-safe), `.docx`, `.odt`, `.rtf`, `.xlsx`, `.html`, `.md`, `.txt`, `.csv`, `.json`, `.yaml` and source code.
-- **Full** (up to 24,000 chars): everything is loaded into the session context, in CLI and API modes. For Gemini over the API you can raise the limit to 60,000 or 100,000 under **Home → Gemini**; a larger context uses more of your quota. With a Groq key, Groq answers and the limit stays at 24,000.
-- **Smart search** (over the limit): a compact catalog goes into the prompt, and the best matching chunks (`[Context: file · Slide/Page]`) are attached to typed and spoken questions in CLI mode, to typed questions over the API, and to everything you ask Groq by text or voice. For spoken questions **Gemini Live** searches the folder itself with a function call. Screen analysis gets only the catalog. The search matches words rather than meaning, so use the terms of your files.
-- **Local mode** switches to the catalog above 10,000 chars.
-- **Not a limit.** The files and the preset help the AI but do not restrict its topics: a question they do not cover is answered from general knowledge. Instructions you write inside a file or in AI Customization are followed, so they can restrict the answers.
-
-<br />
-
-## ⌨️ Keyboard shortcuts
+## Keyboard shortcuts
 
 All shortcuts are global. To change one, click its field in **Settings** and press the new combination (<kbd>Esc</kbd> cancels). Duplicates, and combinations taken by the system or another app, are flagged under the field. Letters and punctuation are recorded by key position, so recording also works with the Ukrainian layout.
 
@@ -212,7 +249,7 @@ All shortcuts are global. To change one, click its field in **Settings** and pre
 
 <br />
 
-## 🔒 Privacy & local data
+## Privacy and local data
 
 Preferences, credentials, session history, teleprompter scripts, downloaded binaries and models, and the default context folder live **outside the repository**, on your machine only:
 
@@ -225,7 +262,30 @@ API keys, including backup keys, are stored encrypted with your operating system
 
 <br />
 
-## 🛠️ Development
+## Gallery
+
+<details>
+<summary><b>Screenshots of every screen</b></summary>
+
+<br />
+
+<div align="center">
+<img src="docs/screenshots/home.png" alt="Home screen" width="49%" />
+<img src="docs/screenshots/mixed.png" alt="Mixed mode: choose a provider per task" width="49%" />
+<img src="docs/screenshots/keys.png" alt="Backup API keys and Gemini model choice" width="49%" />
+<img src="docs/screenshots/live.png" alt="Live session with transcript" width="49%" />
+<img src="docs/screenshots/teleprompter-editor.png" alt="Teleprompter scripts and editor" width="49%" />
+<img src="docs/screenshots/teleprompter.png" alt="Teleprompter reading screen" width="49%" />
+<img src="docs/screenshots/ai-context.png" alt="Custom presets" width="49%" />
+<img src="docs/screenshots/settings.png" alt="Settings" width="49%" />
+<img src="docs/screenshots/data.png" alt="Data and storage" width="49%" />
+</div>
+
+</details>
+
+<br />
+
+## Development
 
 The UI is built with [Lit](https://lit.dev/) web components on [Electron](https://www.electronjs.org/) and packaged with Electron Forge.
 
@@ -244,8 +304,8 @@ Run `npm test` (and `npm run test:ui` for screen changes) before committing, and
 
 <br />
 
-## 🙏 Credits & license
+## Credits and license
 
-A fork of [**sohzm/cheating-daddy**](https://github.com/sohzm/cheating-daddy), extended with CLI Pro mode, GPU Whisper, the context folder and a redesigned interface. Released under the [GPL-3.0 license](LICENSE).
+A fork of [**sohzm/cheating-daddy**](https://github.com/sohzm/cheating-daddy), extended with CLI Pro mode, GPU Whisper, the context folder, a teleprompter and a redesigned interface. Released under the [GPL-3.0 license](LICENSE).
 
 > Use responsibly and follow the rules of your school, employer and the platforms you use it on.

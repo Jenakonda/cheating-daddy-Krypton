@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-labelledby="t d">
+  <title id="t">Highlights</title>
+  <desc id="d">Live answers, your choice of AI, a context folder, a teleprompter, offline speech recognition, and data that stays on your computer.</desc>
+  <style>
+    text { font-family: 'Segoe UI', -apple-system, system-ui, sans-serif; fill: #ececef; }
+    .head { font-size: 22px; font-weight: 600; }
+    .sub { font-size: 15.5px; fill: #9a9aa8; }
+    .card { fill: #12121b; stroke: #262636; }
+    .icon { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .bar { animation: beat 1.2s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+    .bar:nth-of-type(2) { animation-delay: -0.4s; }
+    .bar:nth-of-type(3) { animation-delay: -0.8s; }
+    .roll { animation: roll 3.2s linear infinite; }
+    @keyframes beat { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+    @keyframes roll { from { transform: translateY(12px); } to { transform: translateY(-12px); } }
+    @media (prefers-reduced-motion: reduce) { .bar, .roll { animation: none; } }
+  </style>
+
+  <g transform="translate(0 0)">
+    <rect class="card" x="0.5" y="0.5" width="389" height="189" rx="18"/>
+    <g transform="translate(30 30)" fill="#8b9cff">
+      <rect class="bar" x="0" y="0" width="8" height="40" rx="4"/>
+      <rect class="bar" x="15" y="0" width="8" height="40" rx="4"/>
+      <rect class="bar" x="30" y="0" width="8" height="40" rx="4"/>
+    </g>
+    <text class="head" x="30" y="116">Answers as you listen</text>
+    <text class="sub" x="30" y="144">It hears the question and writes</text>
+    <text class="sub" x="30" y="166">while the conversation goes on.</text>
+  </g>
+
+  <g transform="translate(405 0)">
+    <rect class="card" x="0.5" y="0.5" width="389" height="189" rx="18"/>
+    <g class="icon" stroke="#b48cff" transform="translate(28 28) scale(1.9)">
+      <path d="M12 3v6M5 21v-4a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v4M12 9v12"/>
+      <circle cx="12" cy="3" r="1.6"/>
+    </g>
+    <text class="head" x="30" y="116">Bring your own AI</text>
+    <text class="sub" x="30" y="144">A CLI subscription, API keys,</text>
+    <text class="sub" x="30" y="166">a local model, or a mix of them.</text>
+  </g>
+
+  <g transform="translate(810 0)">
+    <rect class="card" x="0.5" y="0.5" width="389" height="189" rx="18"/>
+    <g class="icon" stroke="#5fd0c5" transform="translate(28 28) scale(1.9)">
+      <path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+      <path d="M8 12h8M8 16h5"/>
+    </g>
+    <text class="head" x="30" y="116">Knows your material</text>
+    <text class="sub" x="30" y="144">Drop slides, PDFs and notes</text>
+    <text class="sub" x="30" y="166">into one folder.</text>
+  </g>
+
+  <g transform="translate(0 210)">
+    <rect class="card" x="0.5" y="0.5" width="389" height="189" rx="18"/>
+    <clipPath id="screen"><rect x="30" y="28" width="56" height="42" rx="6"/></clipPath>
+    <rect x="30" y="28" width="56" height="42" rx="6" fill="none" stroke="#e5b34a" stroke-width="2.5"/>
+    <g clip-path="url(#screen)">
+      <g class="roll" fill="#e5b34a">
+        <rect x="39" y="27" width="38" height="4" rx="2"/>
+        <rect x="43" y="39" width="30" height="4" rx="2"/>
+        <rect x="39" y="51" width="38" height="4" rx="2"/>
+        <rect x="46" y="63" width="24" height="4" rx="2"/>
+        <rect x="39" y="75" width="38" height="4" rx="2"/>
+      </g>
+    </g>
+    <text class="head" x="30" y="116">Teleprompter</text>
+    <text class="sub" x="30" y="144">Your own speech, scrolling</text>
+    <text class="sub" x="30" y="166">at your pace or by hand.</text>
+  </g>
+
+  <g transform="translate(405 210)">
+    <rect class="card" x="0.5" y="0.5" width="389" height="189" rx="18"/>
+    <g class="icon" stroke="#ff8fab" transform="translate(28 28) scale(1.9)">
+      <rect x="9" y="3" width="6" height="11" rx="3"/>
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>
+    </g>
+    <text class="head" x="30" y="116">Speech to text on your PC</text>
+    <text class="sub" x="30" y="144">whisper.cpp with GPU speed-up</text>
+    <text class="sub" x="30" y="166">in CLI and Local modes.</text>
+  </g>
+
+  <g transform="translate(810 210)">
+    <rect class="card" x="0.5" y="0.5" width="389" height="189" rx="18"/>
+    <g class="icon" stroke="#4ade80" transform="translate(28 28) scale(1.9)">
+      <path d="M12 3l8 3v6c0 5-3.5 8-8 9c-4.500-1-8-4-8-9V6z"/>
+      <path d="M8.5 12l2.5 2.500l4.500-4.500"/>
+    </g>
+    <text class="head" x="30" y="116">No telemetry</text>
+    <text class="sub" x="30" y="144">Settings and history stay on</text>
+    <text class="sub" x="30" y="166">your computer.</text>
+  </g>
+</svg>

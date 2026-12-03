@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430" role="img" aria-labelledby="t d">
+  <title id="t">How a question travels</title>
+  <desc id="d">Voice, screen and typed questions go to the provider you choose: a CLI subscription, API keys or a fully local model. Mixed mode chooses per task.</desc>
+  <style>
+    text { font-family: 'Segoe UI', -apple-system, system-ui, sans-serif; fill: #ececef; }
+    .head { font-size: 19px; font-weight: 600; }
+    .sub { font-size: 15px; fill: #9a9aa8; }
+    .cap { font-size: 13px; fill: #6f6f80; letter-spacing: 3px; }
+    .box { fill: #171722; stroke: #2e2e40; }
+    .core { fill: #1b1d36; stroke: #8b9cff; }
+    .wire { fill: none; stroke: #2e2e40; stroke-width: 2; }
+    .flow { fill: none; stroke: #8b9cff; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 10 90; animation: run 2.4s linear infinite; }
+    .b { animation-delay: -0.8s; }
+    .c { animation-delay: -1.6s; }
+    @keyframes run { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+    @media (prefers-reduced-motion: reduce) { .flow { animation: none; } }
+  </style>
+  <rect x="0.5" y="0.5" width="1199" height="429" rx="18" fill="#0e0e15" stroke="#262636"/>
+
+  <text class="cap" x="60" y="46">YOU</text>
+  <text class="cap" x="486" y="46">ROUTER</text>
+  <text class="cap" x="800" y="46">YOUR AI</text>
+
+  <g>
+    <path class="wire" d="M280 106 C380 106 380 215 480 215"/>
+    <path class="wire" d="M280 215 H480"/>
+    <path class="wire" d="M280 324 C380 324 380 215 480 215"/>
+    <path class="wire" d="M700 215 C750 215 750 106 800 106"/>
+    <path class="wire" d="M700 215 H800"/>
+    <path class="wire" d="M700 215 C750 215 750 324 800 324"/>
+    <path class="flow" pathLength="100" d="M280 106 C380 106 380 215 480 215"/>
+    <path class="flow b" pathLength="100" d="M280 215 H480"/>
+    <path class="flow c" pathLength="100" d="M280 324 C380 324 380 215 480 215"/>
+    <path class="flow b" pathLength="100" d="M700 215 C750 215 750 106 800 106"/>
+    <path class="flow c" pathLength="100" d="M700 215 H800"/>
+    <path class="flow" pathLength="100" d="M700 215 C750 215 750 324 800 324"/>
+  </g>
+
+  <g transform="translate(60 72)">
+    <rect class="box" width="220" height="68" rx="14"/>
+    <text class="head" x="22" y="30">Voice</text>
+    <text class="sub" x="22" y="52">system audio and mic</text>
+  </g>
+  <g transform="translate(60 181)">
+    <rect class="box" width="220" height="68" rx="14"/>
+    <text class="head" x="22" y="30">Screen</text>
+    <text class="sub" x="22" y="52">analyze or paste</text>
+  </g>
+  <g transform="translate(60 290)">
+    <rect class="box" width="220" height="68" rx="14"/>
+    <text class="head" x="22" y="30">Keyboard</text>
+    <text class="sub" x="22" y="52">type or follow up</text>
+  </g>
+
+  <g transform="translate(480 145)">
+    <rect class="core" width="220" height="140" rx="20"/>
+    <path transform="translate(94 20) scale(1.35)" fill="none" stroke="#8b9cff" stroke-width="2" stroke-linejoin="round" d="M13 3v7h6l-8 11v-7H5z"/>
+    <text class="head" x="110" y="84" text-anchor="middle">Preset + context</text>
+    <text class="sub" x="110" y="112" text-anchor="middle">Mixed: pick per task</text>
+  </g>
+
+  <g transform="translate(800 72)">
+    <rect class="box" width="340" height="68" rx="14"/>
+    <text class="head" x="22" y="30">CLI</text>
+    <text class="sub" x="22" y="52">Claude or Gemini subscription</text>
+  </g>
+  <g transform="translate(800 181)">
+    <rect class="box" width="340" height="68" rx="14"/>
+    <text class="head" x="22" y="30">API</text>
+    <text class="sub" x="22" y="52">your Gemini and Groq keys</text>
+  </g>
+  <g transform="translate(800 290)">
+    <rect class="box" width="340" height="68" rx="14"/>
+    <text class="head" x="22" y="30">Local</text>
+    <text class="sub" x="22" y="52">whisper.cpp and llama.cpp, offline</text>
+  </g>
+
+  <text class="sub" x="600" y="402" text-anchor="middle">Answers stream back into one window, and stay in your local history.</text>
+</svg>
