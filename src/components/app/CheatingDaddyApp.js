@@ -6,6 +6,8 @@ import { HistoryView } from '../views/HistoryView.js';
 import { AssistantView } from '../views/AssistantView.js';
 import { OnboardingView } from '../views/OnboardingView.js';
 import { AICustomizeView } from '../views/AICustomizeView.js';
+import { TeleprompterView } from '../views/TeleprompterView.js';
+import { TeleprompterPlayer } from '../views/TeleprompterPlayer.js';
 
 export class CheatingDaddyApp extends LitElement {
     static styles = css`
@@ -601,6 +603,7 @@ export class CheatingDaddyApp extends LitElement {
         _displays: { state: true },
         _selectedDisplayId: { state: true },
         _isStarting: { state: true },
+        _prompter: { state: true },
     };
 
     constructor() {
@@ -643,6 +646,8 @@ export class CheatingDaddyApp extends LitElement {
         this._displays = [];
         this._selectedDisplayId = '';
         this._isStarting = false;
+        // The chosen script, and the copy of it and of the settings that the player was started with
+        this._prompter = { selectedId: '', script: null, settings: null };
         this._boundPresetsChanged = () => this._refreshPresetLabel();
         this._boundAudioPauseChanged = e => {
             this._audioPaused = Boolean(e?.detail?.paused);
@@ -739,7 +744,12 @@ export class CheatingDaddyApp extends LitElement {
                 this._cliHealth = payload && typeof payload === 'object' ? payload : null;
             });
             ipcRenderer.on('transcript-line', (_, line) => this._addTranscriptLine(line));
-            ipcRenderer.on('toggle-audio-pause', () => cheatingDaddy.toggleAudioPaused?.());
+            // In the teleprompter the same shortcut starts and stops the scrolling
+            ipcRenderer.on('toggle-audio-pause', () => {
+                const player = this.shadowRoot.querySelector('teleprompter-player');
+                if (player) player.toggle();
+                else cheatingDaddy.toggleAudioPaused?.();
+            });
             ipcRenderer.on('displays-changed', this._boundDisplaysChanged);
         }
         window.addEventListener('presets-changed', this._boundPresetsChanged);
@@ -1078,6 +1088,11 @@ export class CheatingDaddyApp extends LitElement {
         return this.currentView === 'assistant';
     }
 
+    // A session or the running teleprompter takes the whole window
+    _isFullView() {
+        return this._isLiveMode() || this.currentView === 'teleprompter-live';
+    }
+
     // ── Render ──
 
     renderCurrentView() {
@@ -1125,6 +1140,29 @@ export class CheatingDaddyApp extends LitElement {
                         .onImageQualityChange=${q => this.handleImageQualityChange(q)}
                         .onLayoutModeChange=${lm => this.handleLayoutModeChange(lm)}
                     ></customize-view>
+                `;
+
+            case 'teleprompter':
+                return html`
+                    <teleprompter-view
+                        .selectedId=${this._prompter.selectedId}
+                        .onSelect=${id => (this._prompter.selectedId = id)}
+                        .onPlay=${(script, settings) => {
+                            this._prompter = { selectedId: script.id, script, settings };
+                            this.navigate('teleprompter-live');
+                        }}
+                    ></teleprompter-view>
+                `;
+
+            case 'teleprompter-live':
+                return html`
+                    <teleprompter-player
+                        .script=${this._prompter.script}
+                        .settings=${this._prompter.settings}
+                        .clickThrough=${this._isClickThrough}
+                        .onExit=${() => this.navigate('teleprompter')}
+                        .onHide=${() => this.handleHideToggle()}
+                    ></teleprompter-player>
                 `;
 
             case 'help':
@@ -1186,6 +1224,16 @@ export class CheatingDaddyApp extends LitElement {
                 </svg>`,
             },
             {
+                id: 'teleprompter',
+                label: 'Teleprompter',
+                icon: html`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
+                    <g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+                        <path d="M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM8 21h8m-4-4v4" />
+                        <path d="M8 8h8m-8 4h5" />
+                    </g>
+                </svg>`,
+            },
+            {
                 id: 'history',
                 label: 'History',
                 icon: html`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24">
@@ -1222,7 +1270,7 @@ export class CheatingDaddyApp extends LitElement {
         ];
 
         return html`
-            <div class="sidebar ${this._isLiveMode() ? 'hidden' : ''}">
+            <div class="sidebar ${this._isFullView() ? 'hidden' : ''}">
                 <div class="sidebar-brand">
                     <span class="brand-mark">
                         <svg
@@ -1413,10 +1461,11 @@ export class CheatingDaddyApp extends LitElement {
         }
 
         const isLive = this._isLiveMode();
+        const isFull = this._isFullView();
 
         return html`
             <div class="app-shell">
-                <div class="top-drag-bar ${isLive ? 'hidden' : ''}">
+                <div class="top-drag-bar ${isFull ? 'hidden' : ''}">
                     <div class="drag-region"></div>
                     <div class="window-controls">
                         <button class="wc-btn" @click=${() => this._handleMinimize()} title="Minimize" aria-label="Minimize">
@@ -1448,7 +1497,7 @@ export class CheatingDaddyApp extends LitElement {
                 ${this.renderSidebar()}
                 <div class="content">
                     ${isLive ? this.renderLiveBar() : ''}
-                    <div class="content-inner ${isLive ? 'live' : ''}">${this.renderCurrentView()}</div>
+                    <div class="content-inner ${isFull ? 'live' : ''}">${this.renderCurrentView()}</div>
                 </div>
             </div>
         `;

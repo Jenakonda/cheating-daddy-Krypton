@@ -7,7 +7,14 @@ const path = require('path');
 const { app, BrowserWindow, dialog, globalShortcut, shell, ipcMain, safeStorage } = require('electron');
 const { createWindow, updateGlobalShortcuts } = require('./utils/window');
 const { setupGeminiIpcHandlers, stopMacOSAudioCapture, sendToRenderer } = require('./utils/gemini');
-const { loadContextFolder, summarizeContextBundle, copyFilesIntoContextFolder, clearContextCache } = require('./utils/context-folder');
+const {
+    loadContextFolder,
+    summarizeContextBundle,
+    copyFilesIntoContextFolder,
+    clearContextCache,
+    extractFileContent,
+} = require('./utils/context-folder');
+const { scriptFromFile } = require('./utils/teleprompter');
 const { sanitizeApiContextLimit } = require('./utils/api-context');
 const storage = require('./storage');
 const { checkForUpdates } = require('./utils/update-check');
@@ -68,6 +75,7 @@ if (hasSingleInstanceLock) {
         setupStorageIpcHandlers();
         setupGeneralIpcHandlers();
         setupContextFolderIpcHandlers();
+        setupTeleprompterIpcHandlers();
     });
 }
 
@@ -355,6 +363,57 @@ function setupStorageIpcHandlers() {
             return { success: true };
         } catch (error) {
             console.error('Error clearing all data:', error);
+            return { success: false, error: error.message };
+        }
+    });
+}
+
+const TELEPROMPTER_EXTENSIONS = ['txt', 'md', 'docx', 'pdf', 'pptx', 'odt', 'odp', 'rtf', 'html', 'htm'];
+
+function setupTeleprompterIpcHandlers() {
+    ipcMain.handle('teleprompter:get', async () => {
+        try {
+            return { success: true, data: storage.getTeleprompter() };
+        } catch (error) {
+            console.error('Error reading the teleprompter scripts:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    // storage cleans every value before it is written
+    ipcMain.handle('teleprompter:save', async (event, changes) => {
+        if (!changes || typeof changes !== 'object') {
+            return { success: false, error: 'Invalid data' };
+        }
+        try {
+            return storage.saveTeleprompter(changes) ? { success: true } : { success: false, error: 'Could not save' };
+        } catch (error) {
+            console.error('Error saving the teleprompter scripts:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    // The file is chosen in the system dialog, so the renderer cannot ask for a path of its own
+    ipcMain.handle('teleprompter:import', async () => {
+        try {
+            const dialogParent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+            const result = await dialog.showOpenDialog(dialogParent, {
+                title: 'Import a Script',
+                properties: ['openFile'],
+                filters: [{ name: 'Text, documents and presentations', extensions: TELEPROMPTER_EXTENSIONS }],
+            });
+            const filePath = result.filePaths?.[0];
+            if (result.canceled || !filePath) {
+                return { success: true, canceled: true };
+            }
+            const file = await extractFileContent(filePath);
+            if (file.status !== 'loaded') {
+                return { success: false, error: file.reason || 'No text was found in this file' };
+            }
+            const extension = path.extname(filePath);
+            return { success: true, title: path.basename(filePath, extension), ...scriptFromFile(extension, file) };
+        } catch (error) {
+            console.error('Error importing a script:', error);
             return { success: false, error: error.message };
         }
     });

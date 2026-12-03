@@ -283,6 +283,7 @@ function extractPptxText(buffer) {
             sections.push({
                 heading: `Slide ${slide.index}`,
                 text: combined,
+                notes: notesBody,
             });
         }
     }

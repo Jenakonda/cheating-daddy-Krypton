@@ -153,6 +153,13 @@ test('extractPptxText decodes deflated slides in numeric order with speaker note
     assert.ok(parsed.text.includes('Notes: Підкреслити економію 30%'));
     assert.ok(parsed.text.includes('PostgreSQL <16>'));
     assert.ok(parsed.text.includes('Десятий слайд & висновки'));
+    // The teleprompter takes the speaker notes alone
+    assert.equal(parsed.sections[0].notes, 'Підкреслити економію 30%');
+    assert.equal(parsed.sections[1].notes, '');
+    assert.deepEqual(require('../src/utils/teleprompter').scriptFromFile('.pptx', parsed), {
+        text: '[Slide 1]\nПідкреслити економію 30%',
+        source: 'notes',
+    });
     assert.equal(decodeXmlEntities('&amp;lt;'), '&lt;');
 });
 

@@ -9,6 +9,7 @@ const { API_CONTEXT_LIMITS, sanitizeApiContextLimit } = require('./utils/api-con
 const { DEFAULT_MIXED_ROUTES, normalizeMixedRoutes } = require('./utils/routing');
 const { DEFAULT_GEMINI_MODEL, DEFAULT_GEMINI_LIVE_MODEL, PREVIOUS_GEMINI_LIVE_MODEL } = require('./utils/gemini-models');
 const { getDataUsage: measureDataUsage, clearDataCategory: clearDataCategoryOnDisk, pruneOldSessions } = require('./utils/data-usage');
+const { sanitizeScripts, sanitizeSettings } = require('./utils/teleprompter');
 
 const CONFIG_VERSION = 1;
 // Raised when saved Gemini model defaults have to be replaced once
@@ -269,7 +270,7 @@ function initializeStorage() {
     const returning = fs.existsSync(getPreferencesPath()) || fs.existsSync(getCredentialsPath());
 
     fs.mkdirSync(getHistoryDir(), { recursive: true });
-    for (const filePath of [getConfigPath(), getPreferencesPath(), getCredentialsPath()]) {
+    for (const filePath of [getConfigPath(), getPreferencesPath(), getCredentialsPath(), getTeleprompterPath()]) {
         setAsideDamagedFile(filePath);
     }
 
@@ -646,6 +647,28 @@ function deleteAllSessions() {
     }
 }
 
+// ============ TELEPROMPTER ============
+
+function getTeleprompterPath() {
+    return path.join(getConfigDir(), 'teleprompter', 'scripts.json');
+}
+
+function getTeleprompter() {
+    const file = getTeleprompterPath();
+    // A file that exists but cannot be read throws, so that it is not saved over as if it were empty
+    const saved = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+    return { scripts: sanitizeScripts(saved?.scripts), settings: sanitizeSettings(saved?.settings) };
+}
+
+/** Saves the parts that are given: the editor writes the scripts, the player the settings. */
+function saveTeleprompter(changes) {
+    const current = getTeleprompter();
+    return writeJsonFile(getTeleprompterPath(), {
+        scripts: Array.isArray(changes?.scripts) ? sanitizeScripts(changes.scripts) : current.scripts,
+        settings: changes?.settings ? sanitizeSettings({ ...current.settings, ...changes.settings }) : current.settings,
+    });
+}
+
 // ============ DATA MANAGEMENT ============
 
 function getDataUsage() {
@@ -714,6 +737,10 @@ module.exports = {
     getAllSessions,
     deleteSession,
     deleteAllSessions,
+
+    // Teleprompter
+    getTeleprompter,
+    saveTeleprompter,
 
     // Data management
     getDataUsage,

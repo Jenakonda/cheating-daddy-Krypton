@@ -29,6 +29,13 @@ const DATA_CATEGORIES = [
         clearable: true,
     },
     {
+        id: 'teleprompter',
+        label: 'Teleprompter scripts',
+        folder: 'teleprompter',
+        description: 'Your scripts and prompter settings.',
+        clearable: true,
+    },
+    {
         id: 'context',
         label: 'Context folder',
         folder: 'context',

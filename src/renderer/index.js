@@ -3,6 +3,7 @@ const { ipcRenderer } = require('electron');
 const { describeHealth } = require('./utils/cli-health.js');
 const keybinds = require('./utils/keybinds.js');
 const { hasLiveTranscript } = require('./utils/routing.js');
+const { teleprompter } = require('./renderer/teleprompter.js');
 const { storage, loadPreferencesCache } = require('./renderer/storage.js');
 const { theme } = require('./renderer/theme.js');
 const providers = require('./renderer/providers.js');
@@ -97,6 +98,9 @@ const cheatingDaddy = {
 
     // Storage API
     storage,
+
+    // Scripts, settings and file import of the teleprompter
+    teleprompter,
 
     // Presets, data management, export and updates
     presets,

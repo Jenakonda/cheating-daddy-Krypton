@@ -788,7 +788,12 @@ function handleShortcut(shortcutKey) {
     const currentView = window.cheatingDaddy.getCurrentView();
 
     if (shortcutKey === 'ctrl+enter' || shortcutKey === 'cmd+enter') {
-        if (currentView === 'main') {
+        const root = window.cheatingDaddy.element()?.shadowRoot;
+        if (currentView === 'teleprompter') {
+            root?.querySelector('teleprompter-view')?.start();
+        } else if (currentView === 'teleprompter-live') {
+            root?.querySelector('teleprompter-player')?.toggle();
+        } else if (currentView === 'main') {
             const app = window.cheatingDaddy.element();
             const mainView = app.shadowRoot?.querySelector('main-view');
             // Through Home, so that the shortcut is checked like the Start button

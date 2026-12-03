@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { startApp, waitFor } = require('./harness');
+const { startApp, waitFor, sleep } = require('./harness');
 
 const APP = "document.querySelector('cheating-daddy-app')";
 
@@ -115,7 +115,7 @@ test('presets and data usage work against a real profile', { timeout: 120000 }, 
         assert.equal(usage.success, true);
         assert.deepEqual(
             usage.data.map(item => item.id),
-            ['history', 'models', 'binaries', 'logs', 'cli-sessions', 'context']
+            ['history', 'models', 'binaries', 'logs', 'cli-sessions', 'teleprompter', 'context']
         );
     } finally {
         await app.stop();
@@ -462,7 +462,8 @@ test('the transcript button is shown only in sessions that fill the transcript',
             for (const [key, value] of Object.entries(preferences)) {
                 await app.evaluate(`cheatingDaddy.storage.updatePreference('${key}', ${JSON.stringify(value)})`);
             }
-            await app.evaluate(`${APP}.handleStart()`);
+            // Kept in a variable: DevTools reports "Promise was collected" for a pending promise nothing else holds
+            await app.evaluate(`window.__start = ${APP}.handleStart()`);
             await waitFor(() => app.evaluate(`!!(${view} && ${view}.shadowRoot.querySelector('.tool-btn'))`), { label: 'the session screen' });
             const found = await app.evaluate(
                 `[...${view}.shadowRoot.querySelectorAll('.tool-btn')].some(button => button.textContent.trim().startsWith('Transcript'))`
@@ -477,6 +478,141 @@ test('the transcript button is shown only in sessions that fill the transcript',
         assert.equal(await hasButton({ providerMode: 'mixed', mixedRoutes: { voice: 'cli', screen: 'byok', text: 'byok' } }), true);
         assert.equal(await hasButton({ providerMode: 'cli', cliWhisperEnabled: true }), true);
         assert.equal(await hasButton({ providerMode: 'cli', cliWhisperEnabled: false }), false);
+        assert.deepEqual(app.consoleErrors, [], app.consoleErrors.join('\n'));
+    } finally {
+        await app.stop();
+    }
+});
+
+test('a script can be written, scrolled by hand or by itself, and is kept', { timeout: 120000 }, async () => {
+    const app = await startApp({ seed: { 'config.json': { configVersion: 1, onboarded: true, layout: 'normal' } } });
+    try {
+        await waitFor(() => app.evaluate(`!!(${APP} && ${APP}.shadowRoot.querySelector('main-view'))`), { label: 'the Home screen' });
+        await app.evaluate(`[...${APP}.shadowRoot.querySelectorAll('.nav-item')].find(b => b.title === 'Teleprompter').click()`);
+        const view = `${APP}.shadowRoot.querySelector('teleprompter-view')`;
+        await waitFor(() => app.evaluate(`!!(${view} && ${view}._loaded)`), { label: 'the script list' });
+
+        // A list that could not be read is never saved over
+        await app.evaluate(
+            `window.__get = cheatingDaddy.teleprompter.get; cheatingDaddy.teleprompter.get = async () => null; ${APP}.navigate('help')`
+        );
+        await app.evaluate(`${APP}.navigate('teleprompter')`);
+        await waitFor(() => app.evaluate(`!!(${view} && ${view}._notice.includes('Could not read'))`), { label: 'the read error' });
+        await app.evaluate(`${view}.shadowRoot.querySelector('.new').click()`);
+        assert.equal(await app.evaluate(`${view}._scripts.length`), 0);
+        await app.evaluate(`cheatingDaddy.teleprompter.get = window.__get; ${APP}.navigate('help')`);
+        await app.evaluate(`${APP}.navigate('teleprompter')`);
+        await waitFor(() => app.evaluate(`!!(${view} && ${view}._loaded)`), { label: 'the script list again' });
+
+        // Starting without any text is refused
+        await app.evaluate(`${view}.shadowRoot.querySelector('.new').click()`);
+        await waitFor(() => app.evaluate(`!!${view}.shadowRoot.querySelector('textarea')`), { label: 'the editor' });
+        await app.evaluate(`${view}.shadowRoot.querySelector('.start').click()`);
+        await waitFor(() => app.evaluate(`${view}._notice.includes('Write or import')`), { label: 'the refusal' });
+
+        await app.evaluate(`(() => {
+            const root = ${view}.shadowRoot;
+            const type = (selector, value) => {
+                const field = root.querySelector(selector);
+                field.value = value;
+                field.dispatchEvent(new Event('input'));
+            };
+            type('.title', 'My talk');
+            type('textarea', '[Slide 1]\\n' + Array.from({ length: 60 }, (_, i) => 'Line number ' + i + ' of the speech <b>x</b>').join('\\n'));
+        })()`);
+        const file = path.join(app.configDir, 'teleprompter', 'scripts.json');
+        await waitFor(() => fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8')).scripts[0]?.title === 'My talk', {
+            label: 'the autosave',
+        });
+
+        await app.evaluate('cheatingDaddy.teleprompter.save({ settings: { countdown: false, wpm: 220 } })');
+        await app.evaluate(
+            `(async () => { const v = ${view}; v._settings = (await cheatingDaddy.teleprompter.get()).settings; await v.start(); })()`
+        );
+        const player = `${APP}.shadowRoot.querySelector('teleprompter-player')`;
+        await waitFor(() => app.evaluate(`!!(${player} && ${player}._viewHeight > 0)`), { label: 'the player' });
+        assert.equal(await app.evaluate(`${APP}.shadowRoot.querySelector('.sidebar').classList.contains('hidden')`), true);
+        assert.equal(await app.evaluate(`${player}.shadowRoot.querySelectorAll('.line').length`), 60);
+        assert.equal(await app.evaluate(`${player}.shadowRoot.querySelectorAll('.marker').length`), 1);
+        assert.equal(await app.evaluate(`${player}.shadowRoot.querySelectorAll('.text b').length`), 0, 'text is not read as HTML');
+
+        const top = () => app.evaluate(`${player}.shadowRoot.querySelector('.scroller').scrollTop`);
+        const key = code => app.evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { code: '${code}' }))`);
+        assert.equal(await top(), 0);
+
+        // By itself: Space starts, the Ctrl+Enter shortcut stops
+        await key('Space');
+        await waitFor(async () => (await top()) > 10, { label: 'the text to move' });
+        await app.evaluate("cheatingDaddy.handleShortcut('ctrl+enter')");
+        const stopped = await top();
+        await sleep(700);
+        assert.equal(await top(), stopped, 'a paused script stays put');
+
+        // A click on the text starts and stops it too, and the bar below it jumps
+        const click = selector => app.evaluate(`${player}.shadowRoot.querySelector('${selector}').click()`);
+        const playing = () => app.evaluate(`${player}._playing`);
+        await click('.scroller');
+        await waitFor(playing, { label: 'a click to start' });
+        await click('.scroller');
+        assert.equal(await playing(), false);
+        await app.evaluate(`(() => {
+            const bar = ${player}.shadowRoot.querySelector('.progress');
+            const box = bar.getBoundingClientRect();
+            bar.dispatchEvent(new MouseEvent('click', { clientX: box.left + box.width / 2 }));
+        })()`);
+        assert.ok(Math.abs((await app.evaluate(`${player}._progress`)) - 0.5) < 0.01, 'the middle of the bar is the middle of the text');
+        const hint = () => app.evaluate(`${player}.shadowRoot.querySelector('.hint')?.textContent || ''`);
+        assert.equal(await hint(), '', 'no hint in the middle of the text');
+        await key('Home');
+        await waitFor(async () => (await hint()).includes('Space or click'), { label: 'the hint at the start' });
+        assert.equal(await app.evaluate(`${player}.shadowRoot.querySelector('.marker').textContent.trim()`), 'Slide 1');
+
+        // By hand: one line at a time, and the wheel (a direct scroll) is respected
+        await key('Home');
+        await key('ArrowDown');
+        const first = await top();
+        await key('ArrowDown');
+        assert.ok((await top()) > first && first > 0);
+        await key('ArrowUp');
+        assert.equal(await top(), first);
+        await app.evaluate(`${player}.shadowRoot.querySelector('.scroller').scrollTop = 500`);
+        await waitFor(() => app.evaluate(`Math.abs(${player}._position - 500) < 2`), { label: 'the wheel position' });
+
+        await app.evaluate(`${player}.shadowRoot.querySelector('.mode-manual').click()`);
+        await waitFor(() => app.evaluate(`!${player}.shadowRoot.querySelector('.play')`), { label: 'manual mode' });
+        const before = await top();
+        await key('Space');
+        assert.ok((await top()) > before, 'Space goes to the next line in manual mode');
+
+        // A bigger text keeps the place, and the settings are saved
+        const share = () => app.evaluate(`${player}._progress`);
+        const place = await share();
+        await app.evaluate(`${player}.shadowRoot.querySelector('[data-setting="fontSize"] button:last-child').click()`);
+        await waitFor(() => app.evaluate(`${player}.settings.fontSize === 36`), { label: 'the bigger text' });
+        await sleep(300);
+        assert.ok(Math.abs((await share()) - place) < 0.03);
+        await waitFor(async () => (await app.evaluate('cheatingDaddy.teleprompter.get()')).settings.fontSize === 36, { label: 'saved settings' });
+        assert.equal((await app.evaluate('cheatingDaddy.teleprompter.get()')).settings.mode, 'manual');
+
+        // Back to the same script, which is deleted with a second click
+        await key('Escape');
+        await waitFor(() => app.evaluate(`!!(${view} && ${view}._loaded && ${view}.shadowRoot.querySelector('.delete'))`), {
+            label: 'the editor again',
+        });
+        assert.equal(await app.evaluate(`${view}.shadowRoot.querySelector('.title').value`), 'My talk');
+        await app.evaluate(
+            `cheatingDaddy.teleprompter.importFile = async () => ({ success: true, title: 'Deck', text: 'From the notes', source: 'notes' })`
+        );
+        await app.evaluate(`${view}.shadowRoot.querySelector('.import').click()`);
+        await waitFor(() => app.evaluate(`${view}._scripts.length === 2 && ${view}._notice.includes('speaker notes')`), { label: 'the import' });
+        await app.evaluate(`${view}.shadowRoot.querySelector('.delete').click()`);
+        await waitFor(() => app.evaluate(`${view}.shadowRoot.querySelector('.delete').textContent.includes('Click again')`), { label: 'confirm' });
+        assert.equal(await app.evaluate(`${view}._scripts.length`), 2);
+        await app.evaluate(`${view}.shadowRoot.querySelector('.delete').click()`);
+        await waitFor(() => JSON.parse(fs.readFileSync(file, 'utf8')).scripts.length === 1, { label: 'the deletion' });
+
+        const usage = await app.evaluate('cheatingDaddy.data.getUsage()');
+        assert.ok(JSON.stringify(usage).includes('Teleprompter scripts'));
         assert.deepEqual(app.consoleErrors, [], app.consoleErrors.join('\n'));
     } finally {
         await app.stop();

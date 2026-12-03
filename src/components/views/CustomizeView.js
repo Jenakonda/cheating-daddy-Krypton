@@ -928,7 +928,7 @@ export class CustomizeView extends LitElement {
                         ? html`<div class="form-help" role="alert" style="margin-top: var(--space-sm)">
                               ${
                                   this._confirmDanger === 'delete'
-                                      ? "This removes your API keys, settings, session history, downloaded models and every file in the app's own context folder. A context folder you chose elsewhere is not touched. The app then closes."
+                                      ? "This removes your API keys, settings, session history, teleprompter scripts, downloaded models and every file in the app's own context folder. A context folder you chose elsewhere is not touched. The app then closes."
                                       : 'This resets settings, your custom instructions and keyboard shortcuts. API keys, history and files stay.'
                               }
                           </div>`
