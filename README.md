@@ -7,7 +7,7 @@
 **CLI & Offline Whisper Edition**
 
 An open-source desktop AI assistant for meetings and study. It transcribes speech, analyzes your screen when you ask,
-and answers using your own **Claude Pro** or **Google AI Pro** subscription, your own **API keys**, a mix of both — or fully offline.
+and answers using your own **Claude Pro** or **Google AI Pro** subscription, your own **API keys**, a mix of both — or fully offline. A built-in teleprompter scrolls your own speeches while you talk.
 
 [![Release](https://img.shields.io/github/v/release/Jenakonda/cheating-daddy-Modify?style=flat-square&color=8b9cff)](https://github.com/Jenakonda/cheating-daddy-Modify/releases)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-8b9cff?style=flat-square)](LICENSE)
@@ -41,6 +41,7 @@ and answers using your own **Claude Pro** or **Google AI Pro** subscription, you
 | 🔁 **Live provider switch** | Swap between Claude and Gemini mid-session with context preserved, plus auto-fallback on rate limits.                           |
 | 📂 **Context folder**       | Drop slides, PDFs, docs and notes — answers are grounded in your own material.                                                  |
 | 🎯 **Presets**              | Job interview, exam, meeting, sales call, presentation, negotiation — plus your own custom presets with saved instructions.     |
+| 📜 **Teleprompter**         | Keep your speeches and read them while they scroll by themselves or by hand.                                                    |
 | 📝 **Live transcript**      | See what was heard (You / Speaker) in CLI (with Whisper) and Local sessions. Fix a word with **Edit**, or send it with **Ask**. |
 | 📋 **Copy & export**        | Copy any answer or a single code block, or export a whole session from History as a Markdown file.                              |
 | ✂️ **Quick follow-ups**     | **Shorter**, **More detail** and **Code example** buttons refine the latest answer without typing.                              |
@@ -144,6 +145,32 @@ Switch modes with the tabs at the top of **Home**.
 
 <br />
 
+## 📜 Teleprompter
+
+Open **Teleprompter** in the sidebar, write or paste a speech, and press **Start**.
+
+<div align="center">
+<img src="docs/screenshots/teleprompter-editor.png" alt="Teleprompter scripts and editor" width="49%" />
+<img src="docs/screenshots/teleprompter.png" alt="Teleprompter reading screen with the reading line and controls" width="49%" />
+</div>
+
+- **Scripts** are saved as you type. **Import file** reads `.txt`, `.md`, `.docx`, `.pdf`, `.odt`, `.odp`, `.rtf`, `.html` and `.pptx`; from a presentation it takes the **speaker notes**, one part per slide.
+- A line in `[square brackets]` is a note to yourself: it is highlighted and not counted in the reading time.
+- **Auto** scrolls at 60–220 words per minute, after an optional 3-2-1 countdown; a click on the text starts and pauses it. **Manual** moves line by line. The mouse wheel works in both.
+- Text size, column width and speed are remembered. The remaining time and a progress bar show where you are; click the bar to jump.
+
+| In the teleprompter      | Keys                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Play / pause (Auto)      | <kbd>Space</kbd>, <kbd>Ctrl</kbd> + <kbd>Enter</kbd>, <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd>                                     |
+| Previous / next line     | <kbd>↑</kbd> / <kbd>↓</kbd>, <kbd>PageUp</kbd> / <kbd>PageDown</kbd> (presentation clickers), <kbd>Ctrl</kbd> + <kbd>[</kbd> / <kbd>]</kbd> |
+| Scroll a little          | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd>                                                                            |
+| Slower / faster          | <kbd>←</kbd> / <kbd>→</kbd>                                                                                                                 |
+| From the start / go back | <kbd>Home</kbd> / <kbd>Esc</kbd>                                                                                                            |
+
+The keys with <kbd>Ctrl</kbd> also work while another app is in front; the others need the window to be focused. On macOS use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.
+
+<br />
+
 ## 🎙️ Offline voice transcription
 
 Verified `whisper.cpp` binaries and quantized models (`small-q5_1`, `base-q5_1`, `large-v3-turbo-q5_0`, …) are downloaded automatically when you start your first session. Vulkan GPU acceleration is enabled on supported Windows GPUs and falls back to CPU (`-ng`) if GPU initialization fails.
@@ -187,7 +214,7 @@ All shortcuts are global. To change one, click its field in **Settings** and pre
 
 ## 🔒 Privacy & local data
 
-Preferences, credentials, session history, downloaded binaries and models, and the default context folder live **outside the repository**, on your machine only:
+Preferences, credentials, session history, teleprompter scripts, downloaded binaries and models, and the default context folder live **outside the repository**, on your machine only:
 
 | OS          | Location                                              |
 | ----------- | ----------------------------------------------------- |
@@ -208,9 +235,9 @@ src/
 ├── index.js              Electron main process
 ├── components/
 │   ├── app/              app shell: sidebar, window controls, live bar
-│   └── views/            Home, Assistant, AI Customization, Settings, History, Help, Onboarding
+│   └── views/            Home, Assistant, AI Customization, Teleprompter, History, Settings, Help, Onboarding
 ├── renderer/             capture, provider start-up, storage bridge, themes
-└── utils/                CLI runners, Gemini and Groq, mode routing, Whisper STT, context folder
+└── utils/                CLI runners, Gemini and Groq, mode routing, Whisper STT, context folder, teleprompter
 ```
 
 Run `npm test` (and `npm run test:ui` for screen changes) before committing, and format only the files you touched with `npx prettier@3 --write <files>`. Releases are built by GitHub Actions when a `v*` tag is pushed.
