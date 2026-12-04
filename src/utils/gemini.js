@@ -12,6 +12,7 @@ const { CONTEXT_SEARCH_TOOL, GROQ_SEARCH_OPTIONS, sanitizeApiContextLimit, withE
 const { createLineSplitter } = require('./sse');
 const { createIdleTimeout } = require('./idle-timeout');
 const { SCREEN_QUESTION, createScreenMemory, withScreenContext } = require('./screen-followup');
+const { SAMPLE_RATE: SYSTEM_AUDIO_RATE, createSystemAudioRecorder } = require('./system-audio');
 const {
     DEFAULT_GEMINI_MODEL,
     DEFAULT_GEMINI_LIVE_MODEL,
@@ -42,6 +43,11 @@ function getCliAi() {
 let currentProviderMode = 'byok';
 let mixedRoutes = null;
 let audioCapturePaused = false;
+let systemAudio = null;
+
+function stopSystemAudio() {
+    systemAudio?.stop();
+}
 
 const keyRing = createKeyRing();
 const screenMemory = createScreenMemory();
@@ -1372,7 +1378,8 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
         return { success: true, paused: audioCapturePaused };
     });
 
-    ipcMain.handle('send-audio-content', async (event, { data, mimeType, sampleRate }) => {
+    // The computer's sound, sent by the window on Windows and by the recorder program on Linux
+    async function forwardSystemAudio({ data, mimeType, sampleRate }) {
         if (audioCapturePaused) {
             return { success: true, paused: true };
         }
@@ -1408,6 +1415,29 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
             console.error('Error sending system audio:', error);
             return { success: false, error: error.message };
         }
+    }
+
+    ipcMain.handle('send-audio-content', async (event, chunk) => forwardSystemAudio(chunk));
+
+    systemAudio = createSystemAudioRecorder({
+        onChunk: (pcm, level) => {
+            sendToRenderer('system-audio:level', level);
+            forwardSystemAudio({ data: pcm.toString('base64'), mimeType: `audio/pcm;rate=${SYSTEM_AUDIO_RATE}`, sampleRate: SYSTEM_AUDIO_RATE });
+        },
+        onFailure: message => {
+            console.warn('[SystemAudio]', message);
+            sendToRenderer('update-status', message);
+        },
+    });
+
+    ipcMain.handle('system-audio:start', async () => {
+        systemAudio.start();
+        return { success: true };
+    });
+
+    ipcMain.handle('system-audio:stop', async () => {
+        stopSystemAudio();
+        return { success: true };
     });
 
     // Handle microphone audio on a separate channel
@@ -1551,6 +1581,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
 
     ipcMain.handle('close-session', async event => {
         try {
+            stopSystemAudio();
             audioCapturePaused = false;
             screenMemory.forget();
 
@@ -1616,6 +1647,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
 }
 
 module.exports = {
+    stopSystemAudio,
     initializeGeminiSession,
     getEnabledTools,
     sendToRenderer,

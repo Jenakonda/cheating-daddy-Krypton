@@ -3,20 +3,20 @@ const assert = require('node:assert/strict');
 
 const { getPlatformTraits } = require('../src/utils/platform');
 
-test('Windows keeps the overlay on top and treats missing system sound as an error', () => {
+test('Windows keeps the overlay on top and captures system sound itself', () => {
     assert.deepEqual(getPlatformTraits('win32'), {
         alwaysOnTopAlways: true,
         hideFromTaskbar: true,
-        continueWithoutSystemAudio: false,
+        systemAudioFromRecorder: false,
         commandLocator: 'where.exe',
     });
 });
 
-test('Linux raises the overlay only during a session and can run without system sound', () => {
+test('Linux raises the overlay only during a session and records system sound with a program', () => {
     assert.deepEqual(getPlatformTraits('linux'), {
         alwaysOnTopAlways: false,
         hideFromTaskbar: false,
-        continueWithoutSystemAudio: true,
+        systemAudioFromRecorder: true,
         commandLocator: 'which',
     });
 });

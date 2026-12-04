@@ -78,7 +78,7 @@ function seedConfig(profileDir, files) {
     return configDir;
 }
 
-async function startApp({ seed = null } = {}) {
+async function startApp({ seed = null, env: extraEnv = () => ({}) } = {}) {
     const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-ui-test-'));
     if (seed) seedConfig(profileDir, seed);
     // Without this folder, PowerShell started by the app writes its cache into the project directory
@@ -88,6 +88,8 @@ async function startApp({ seed = null } = {}) {
     const port = await getFreePort();
     const electronPath = require('electron');
     const env = isolatedEnvironment(profileDir);
+    // May put test programs in the profile and return the variables that point to them
+    Object.assign(env, extraEnv(profileDir, env));
 
     const logs = [];
     const child = spawn(electronPath, ['.', `--remote-debugging-port=${port}`, `--user-data-dir=${path.join(profileDir, 'electron-data')}`], {

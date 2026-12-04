@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 
-const { stereoToMono, createPcmReader, startPcmProcess } = require('../src/utils/pcm-process');
+const { createPcmReader, startPcmProcess } = require('../src/utils/pcm-process');
 
 function pcm(...samples) {
     const buffer = Buffer.alloc(samples.length * 2);
@@ -21,35 +21,23 @@ function fakeChild() {
     return child;
 }
 
-// 4 samples per second and 0.5 s chunks give 2 samples per channel in a chunk
+// 4 samples per second and 0.5 s chunks give 2 samples in a chunk
 const SMALL = { sampleRate: 4, chunkSeconds: 0.5 };
 
-test('stereoToMono keeps the left channel and ignores an unfinished frame', () => {
-    assert.deepEqual(samplesOf(stereoToMono(pcm(1, -1, 2, -2))), [1, 2]);
-    assert.deepEqual(samplesOf(stereoToMono(Buffer.concat([pcm(7, 8), Buffer.from([1, 2])]))), [7]);
-});
-
-test('createPcmReader emits whole mono chunks however the bytes are split', () => {
+test('createPcmReader emits whole chunks however the bytes are split', () => {
     const chunks = [];
-    const reader = createPcmReader({ ...SMALL, channels: 2, onChunk: chunk => chunks.push(samplesOf(chunk)) });
-    const bytes = pcm(1, 10, 2, 20, 3, 30, 4, 40, 5, 50);
+    const reader = createPcmReader({ ...SMALL, onChunk: chunk => chunks.push(samplesOf(chunk)) });
+    const bytes = pcm(1, 2, 3, 4, 5);
 
     reader.push(bytes.subarray(0, 3));
     assert.deepEqual(chunks, []);
-    reader.push(bytes.subarray(3, 13));
-    reader.push(bytes.subarray(13));
+    reader.push(bytes.subarray(3, 7));
+    reader.push(bytes.subarray(7));
 
     assert.deepEqual(chunks, [
         [1, 2],
         [3, 4],
     ]);
-});
-
-test('createPcmReader passes mono sound through and rejects other channel counts', () => {
-    const chunks = [];
-    createPcmReader({ ...SMALL, channels: 1, onChunk: chunk => chunks.push(samplesOf(chunk)) }).push(pcm(5, 6, 7));
-    assert.deepEqual(chunks, [[5, 6]]);
-    assert.throws(() => createPcmReader({ channels: 6, onChunk: () => {} }), /Unsupported channel count/);
 });
 
 test('startPcmProcess reads the recorder output and stops it without reporting an exit', () => {
@@ -59,7 +47,6 @@ test('startPcmProcess reads the recorder output and stops it without reporting a
     const exits = [];
     const recorder = startPcmProcess({
         ...SMALL,
-        channels: 1,
         command: 'recorder',
         args: ['--raw'],
         onChunk: chunk => chunks.push(samplesOf(chunk)),

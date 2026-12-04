@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { app, clipboard, dialog, globalShortcut, nativeImage, shell, ipcMain, safeStorage } = require('electron');
 const { createWindow, updateGlobalShortcuts } = require('./utils/window');
-const { setupGeminiIpcHandlers, sendToRenderer } = require('./utils/gemini');
+const { setupGeminiIpcHandlers, sendToRenderer, stopSystemAudio } = require('./utils/gemini');
 const {
     loadContextFolder,
     summarizeContextBundle,
@@ -79,6 +79,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+    stopSystemAudio();
     require('./utils/localai').closeLocalSession();
     require('./utils/cliai').closeCliSession();
 });

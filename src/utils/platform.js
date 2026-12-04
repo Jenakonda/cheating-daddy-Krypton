@@ -7,9 +7,8 @@ function getPlatformTraits(platform = process.platform) {
         // Windows keeps the overlay above everything all the time, Linux only while a session is running
         alwaysOnTopAlways: windows,
         hideFromTaskbar: windows,
-        // System sound can be unavailable on Linux: the session then goes on without it.
-        // Windows always has a loopback device, so a failure there is a real error.
-        continueWithoutSystemAudio: !windows,
+        // Electron captures the computer's sound on Windows only, elsewhere a recorder program does
+        systemAudioFromRecorder: !windows,
         // The program that finds an executable on PATH
         commandLocator: windows ? 'where.exe' : 'which',
     };

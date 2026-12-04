@@ -13,7 +13,6 @@ const {
     capturesMicrophone,
     displayConstraints,
     microphoneConstraints,
-    openDisplayStream,
 } = require('../utils/capture-utils');
 const { getPlatformTraits } = require('../utils/platform');
 
@@ -34,6 +33,23 @@ let hiddenVideo = null;
 let offscreenCanvas = null;
 let offscreenContext = null;
 let currentImageQuality = 'medium'; // Store current image quality for manual screenshots
+
+/** Shows the loudest sound of the last 100 ms in the level meter. */
+function reportLevel(level) {
+    maxRecentLevel = Math.max(maxRecentLevel, level);
+    const now = Date.now();
+    if (now - lastLevelDispatchTs >= 100) {
+        lastLevelDispatchTs = now;
+        const emitted = maxRecentLevel;
+        maxRecentLevel = 0;
+        window.dispatchEvent(new CustomEvent('audio-level', { detail: { level: emitted } }));
+    }
+}
+
+// The main process measures the sound that the recorder program reads
+ipcRenderer.on('system-audio:level', (event, level) => {
+    if (!isAudioPaused) reportLevel(level);
+});
 
 // Listen for status updates
 ipcRenderer.on('update-status', (event, status) => {
@@ -56,13 +72,14 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
 
     try {
         const systemAudio = capturesSystemAudio(audioMode);
-        mediaStream = await openDisplayStream(navigator.mediaDevices, {
-            systemAudioRate: systemAudio ? SAMPLE_RATE : null,
-            continueWithoutSystemAudio: getPlatformTraits().continueWithoutSystemAudio,
-        });
+        const fromRecorder = getPlatformTraits().systemAudioFromRecorder;
+        // The screen stream carries the computer's sound only where Electron can capture it
+        mediaStream = await navigator.mediaDevices.getDisplayMedia(displayConstraints(systemAudio && !fromRecorder ? SAMPLE_RATE : null));
 
         if (systemAudio) {
-            systemAudioPipeline = startPcmPipeline(mediaStream, 'send-audio-content', 'System audio capture');
+            systemAudioPipeline = fromRecorder
+                ? await startSystemRecorder()
+                : startPcmPipeline(mediaStream, 'send-audio-content', 'System audio capture');
         }
 
         if (capturesMicrophone(audioMode)) {
@@ -72,13 +89,23 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
         console.log('Capture started:', {
             audioMode,
             hasVideo: mediaStream.getVideoTracks().length > 0,
-            hasSystemAudio: mediaStream.getAudioTracks().length > 0,
+            hasSystemAudio: systemAudioPipeline !== null,
             videoTrack: mediaStream.getVideoTracks()[0]?.getSettings(),
         });
     } catch (err) {
         console.error('Error starting capture:', err);
         window.cheatingDaddy.setStatus('error');
     }
+}
+
+/** Has the main process record the computer's sound. A failure is reported in the status line. */
+async function startSystemRecorder() {
+    await ipcRenderer.invoke('system-audio:start');
+    return {
+        close() {
+            ipcRenderer.invoke('system-audio:stop').catch(() => {});
+        },
+    };
 }
 
 /** A session goes on without the microphone when it cannot be opened. */
@@ -113,10 +140,10 @@ function startPcmPipeline(stream, ipcChannel, label) {
 
     processor.onaudioprocess = e => {
         const channelData = e.inputBuffer.getChannelData(0);
-        const now = Date.now();
         if (isAudioPaused) {
             chunker.reset();
             maxRecentLevel = 0;
+            const now = Date.now();
             if (now - lastLevelDispatchTs >= 120) {
                 lastLevelDispatchTs = now;
                 window.dispatchEvent(new CustomEvent('audio-level', { detail: { level: 0 } }));
@@ -124,16 +151,7 @@ function startPcmPipeline(stream, ipcChannel, label) {
             return;
         }
 
-        const level = calculateAudioLevel(channelData);
-        if (level > maxRecentLevel) {
-            maxRecentLevel = level;
-        }
-        if (now - lastLevelDispatchTs >= 100) {
-            lastLevelDispatchTs = now;
-            const emitted = maxRecentLevel;
-            maxRecentLevel = 0;
-            window.dispatchEvent(new CustomEvent('audio-level', { detail: { level: emitted } }));
-        }
+        reportLevel(calculateAudioLevel(channelData));
 
         // Chunks come out in strict FIFO order, one IPC message per chunk
         for (const pcmData16 of chunker.push(channelData)) {

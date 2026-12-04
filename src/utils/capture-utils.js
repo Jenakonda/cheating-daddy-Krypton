@@ -163,28 +163,11 @@ function microphoneConstraints(sampleRate) {
     };
 }
 
-/**
- * Opens the screen stream. With `continueWithoutSystemAudio` a failure to get the computer's sound is retried
- * with the screen alone, otherwise it is the caller's error.
- */
-async function openDisplayStream(mediaDevices, { systemAudioRate = null, continueWithoutSystemAudio = false } = {}) {
-    try {
-        return await mediaDevices.getDisplayMedia(displayConstraints(systemAudioRate));
-    } catch (error) {
-        if (!systemAudioRate || !continueWithoutSystemAudio) {
-            throw error;
-        }
-        console.warn('System audio capture failed, continuing with the screen only:', error);
-        return mediaDevices.getDisplayMedia(displayConstraints());
-    }
-}
-
 module.exports = {
     capturesSystemAudio,
     capturesMicrophone,
     displayConstraints,
     microphoneConstraints,
-    openDisplayStream,
     MANUAL_SCREENSHOT_LANGUAGE_LABELS,
     QUICK_FOLLOWUP_ACTIONS,
     convertFloat32ToInt16,
