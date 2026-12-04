@@ -139,16 +139,16 @@ export class CheatingDaddyApp extends LitElement {
             display: flex;
             align-items: center;
             justify-content: center;
-            width: 26px;
-            height: 26px;
+            flex-shrink: 0;
+            width: 28px;
+            height: 28px;
+            box-sizing: border-box;
+            border: 1.5px solid var(--accent);
             border-radius: var(--radius-md);
             background: var(--accent-soft);
             color: var(--accent);
-        }
-
-        .brand-mark svg {
-            width: 15px;
-            height: 15px;
+            font-size: 13px;
+            font-weight: 700;
         }
 
         .sidebar-brand h1 {
@@ -156,6 +156,14 @@ export class CheatingDaddyApp extends LitElement {
             font-weight: var(--font-weight-medium);
             color: var(--text-primary);
             letter-spacing: -0.01em;
+            line-height: 1.2;
+        }
+
+        .sidebar-brand h1 span {
+            display: block;
+            font-size: 11px;
+            color: var(--accent);
+            letter-spacing: 0.04em;
         }
 
         .sidebar-nav {
@@ -1272,20 +1280,8 @@ export class CheatingDaddyApp extends LitElement {
         return html`
             <div class="sidebar ${this._isFullView() ? 'hidden' : ''}">
                 <div class="sidebar-brand">
-                    <span class="brand-mark">
-                        <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                        >
-                            <path d="M13 3v7h6l-8 11v-7H5z" />
-                        </svg>
-                    </span>
-                    <h1>Cheating Daddy</h1>
+                    <span class="brand-mark"> Kr </span>
+                    <h1>Cheating Daddy <span>Krypton</span></h1>
                 </div>
                 <nav class="sidebar-nav">
                     ${items.map(
@@ -1307,7 +1303,7 @@ export class CheatingDaddyApp extends LitElement {
                                   <button
                                       class="update-btn"
                                       title=${this._latestVersion ? `Version ${this._latestVersion} is available` : 'A new version is available'}
-                                      @click=${() => this.handleExternalLinkClick(this._updateUrl || 'https://github.com/Jenakonda/cheating-daddy-Modify/releases/latest')}
+                                      @click=${() => this.handleExternalLinkClick(this._updateUrl || 'https://github.com/Jenakonda/cheating-daddy-Krypton/releases/latest')}
                                   >
                                       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
                                           <path

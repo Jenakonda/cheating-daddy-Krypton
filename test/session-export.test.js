@@ -21,7 +21,7 @@ const session = {
 test('sessionToMarkdown renders the conversation and screen analysis', () => {
     const markdown = sessionToMarkdown(session, { presetLabel: 'Exam Assistant' });
 
-    assert.ok(markdown.startsWith('# Cheating Daddy session\n'));
+    assert.ok(markdown.startsWith('# Cheating Daddy Krypton session\n'));
     assert.ok(markdown.includes('**Date:** 2026-11-23 15:02'));
     assert.ok(markdown.includes('**Preset:** Exam Assistant'));
     assert.ok(markdown.includes('## Conversation'));

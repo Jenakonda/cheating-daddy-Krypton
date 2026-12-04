@@ -44,7 +44,7 @@ jobs:
                   name: cheating-daddy-windows
                   if-no-files-found: error
                   path: |
-                      out/make/squirrel.windows/x64/Cheating-Daddy-Setup.exe
+                      out/make/squirrel.windows/x64/Cheating-Daddy-Krypton-Setup.exe
                       out/make/zip/win32/x64/*.zip
 
     build-linux:

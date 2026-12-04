@@ -1826,7 +1826,7 @@ function buildCliSetupScript({ provider, action = 'install', resolvedPath = '', 
     const safeResolved = typeof resolvedPath === 'string' && resolvedPath.trim() && isSafeCustomPath(resolvedPath.trim()) ? resolvedPath.trim() : '';
 
     if (platform === 'win32') {
-        const windowTitle = escapePowerShellSingleQuoted(`Cheating Daddy — ${hint.label}`);
+        const windowTitle = escapePowerShellSingleQuoted(`Cheating Daddy Krypton — ${hint.label}`);
         const envCleanup = [
             'Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue',
             'Remove-Item Env:ANTHROPIC_AUTH_TOKEN -ErrorAction SilentlyContinue',
@@ -1854,14 +1854,14 @@ function buildCliSetupScript({ provider, action = 'install', resolvedPath = '', 
                 `try { ${hint.installWin} } catch { Write-Host "Install error: $_" -ForegroundColor Red; exit 1 }`,
                 ...pathRefresh,
                 "Write-Host ''",
-                "Write-Host 'Sign in via your browser, then close this window and return to Cheating Daddy.' -ForegroundColor Green",
+                "Write-Host 'Sign in via your browser, then close this window and return to Cheating Daddy Krypton.' -ForegroundColor Green",
                 loginInvocation
             );
         } else {
             lines.push(
                 ...pathRefresh,
                 `Write-Host '=== Sign in to ${escapePowerShellSingleQuoted(hint.label)} ===' -ForegroundColor Cyan`,
-                "Write-Host 'Sign in via your browser, then close this window and return to Cheating Daddy.' -ForegroundColor Green",
+                "Write-Host 'Sign in via your browser, then close this window and return to Cheating Daddy Krypton.' -ForegroundColor Green",
                 loginInvocation
             );
         }
@@ -1877,7 +1877,7 @@ function buildCliSetupScript({ provider, action = 'install', resolvedPath = '', 
             `echo "=== Installing ${hint.label} ==="`,
             `${hint.installUnix}`,
             'export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"',
-            'echo "Sign in via your browser, then close this window and return to Cheating Daddy."',
+            'echo "Sign in via your browser, then close this window and return to Cheating Daddy Krypton."',
             posixLogin
         );
     } else {
@@ -1886,7 +1886,7 @@ function buildCliSetupScript({ provider, action = 'install', resolvedPath = '', 
         lines.push(
             `export PATH=${folder}"$HOME/.local/bin:/usr/local/bin:$PATH"`,
             `echo "=== Sign in to ${hint.label} ==="`,
-            'echo "Sign in via your browser, then close this window and return to Cheating Daddy."',
+            'echo "Sign in via your browser, then close this window and return to Cheating Daddy Krypton."',
             posixLogin
         );
     }

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+    <!-- Krypton, element 36, as its cell of the periodic table. logo.png and logo.ico are drawn from this. -->
+    <rect x="8" y="8" width="496" height="496" rx="108" fill="#16161c"/>
+    <rect x="38" y="38" width="436" height="436" rx="82" fill="none" stroke="#8b9cff" stroke-width="14"/>
+    <g font-family="'Segoe UI', sans-serif" fill="#8b9cff">
+        <text x="82" y="132" font-size="66" font-weight="600">36</text>
+        <text x="256" y="432" font-size="54" font-weight="600" text-anchor="middle">83.798</text>
+        <text x="256" y="344" font-size="236" font-weight="700" text-anchor="middle" fill="#f4f5ff">Kr</text>
+    </g>
+</svg>

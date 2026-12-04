@@ -91,15 +91,14 @@ export class OnboardingView extends LitElement {
             justify-content: center;
             width: 48px;
             height: 48px;
+            box-sizing: border-box;
+            border: 2px solid var(--accent);
             border-radius: var(--radius-lg);
             background: var(--accent-soft);
             color: var(--accent);
+            font-size: 21px;
+            font-weight: 700;
             margin-bottom: var(--space-sm);
-        }
-
-        .brand-mark svg {
-            width: 24px;
-            height: 24px;
         }
 
         .slide-title {
@@ -239,20 +238,8 @@ export class OnboardingView extends LitElement {
         if (this.currentSlide === 0) {
             return html`
                 <div class="slide">
-                    <div class="brand-mark">
-                        <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                        >
-                            <path d="M13 3v7h6l-8 11v-7H5z" />
-                        </svg>
-                    </div>
-                    <div class="slide-title">Cheating Daddy</div>
+                    <div class="brand-mark">Kr</div>
+                    <div class="slide-title">Cheating Daddy Krypton</div>
                     <div class="slide-text">Real-time AI that listens, watches, and helps during interviews, meetings, and exams.</div>
                     <div class="actions">
                         <button

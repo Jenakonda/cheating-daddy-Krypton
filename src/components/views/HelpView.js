@@ -153,13 +153,13 @@ export class HelpView extends LitElement {
                     <section class="surface">
                         <div class="surface-title">Support</div>
                         <div class="link-row">
-                            <button class="link-button" @click=${() => this._open('https://github.com/Jenakonda/cheating-daddy-Modify/releases')}>
+                            <button class="link-button" @click=${() => this._open('https://github.com/Jenakonda/cheating-daddy-Krypton/releases')}>
                                 Releases
                             </button>
-                            <button class="link-button" @click=${() => this._open('https://github.com/Jenakonda/cheating-daddy-Modify/issues')}>
+                            <button class="link-button" @click=${() => this._open('https://github.com/Jenakonda/cheating-daddy-Krypton/issues')}>
                                 Report an issue
                             </button>
-                            <button class="link-button" @click=${() => this._open('https://github.com/Jenakonda/cheating-daddy-Modify')}>
+                            <button class="link-button" @click=${() => this._open('https://github.com/Jenakonda/cheating-daddy-Krypton')}>
                                 Source code
                             </button>
                             <button class="link-button" @click=${() => this._open('https://github.com/sohzm/cheating-daddy')}>

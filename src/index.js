@@ -1,3 +1,20 @@
+const { isSetupEvent, removeOldShortcuts } = require('./utils/old-shortcuts');
+
+// Has to run before the next lines, which end the process when the installer started it
+if (isSetupEvent(process.argv)) {
+    try {
+        const { app, shell } = require('electron');
+        removeOldShortcuts({
+            execPath: process.execPath,
+            desktop: app.getPath('desktop'),
+            startMenu: require('path').join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+            readShortcutLink: file => shell.readShortcutLink(file),
+        });
+    } catch (error) {
+        console.warn('Could not remove old shortcuts:', error.message);
+    }
+}
+
 if (require('electron-squirrel-startup')) {
     process.exit(0);
 }

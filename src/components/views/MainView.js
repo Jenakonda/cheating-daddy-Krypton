@@ -2010,7 +2010,7 @@ export class MainView extends LitElement {
         return html`
             <div class="form-wrapper">
                 <div class="title-row">
-                    <div class="page-title">Cheating Daddy</div>
+                    <div class="page-title">Cheating Daddy Krypton</div>
                     ${
                         hasCliHelp
                             ? html`<button class="help-btn" @click=${this._openCliHelp} aria-label="Open CLI setup help">${helpIcon}</button>`
@@ -2114,8 +2114,8 @@ export class MainView extends LitElement {
                         <div class="help-section">
                             <div class="help-section-title">Native local AI</div>
                             <div class="help-section-text">
-                                Cheating Daddy runs llama.cpp and whisper.cpp directly. Everything stays on your computer — no external AI service or
-                                Ollama installation is required.
+                                Cheating Daddy Krypton runs llama.cpp and whisper.cpp directly. Everything stays on your computer — no external AI
+                                service or Ollama installation is required.
                             </div>
                         </div>
 
@@ -2123,7 +2123,7 @@ export class MainView extends LitElement {
                             <div class="help-section-title">Automatic setup</div>
                             <div class="help-section-text">
                                 The correct native runners, selected Whisper model, and language model are downloaded and checksum-verified on first
-                                use. They are stored in the Cheating Daddy config directory.
+                                use. They are stored in the app's config directory.
                             </div>
                         </div>
 

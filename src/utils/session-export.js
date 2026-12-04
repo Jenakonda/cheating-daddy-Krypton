@@ -20,7 +20,7 @@ function sessionToMarkdown(session, { presetLabel = null, formatDate = defaultFo
         return '';
     }
 
-    const lines = ['# Cheating Daddy session', ''];
+    const lines = ['# Cheating Daddy Krypton session', ''];
     const meta = [];
     const created = formatDate(session.createdAt);
     if (created) meta.push(`**Date:** ${created}`);

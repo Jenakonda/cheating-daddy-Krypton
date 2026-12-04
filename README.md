@@ -1,15 +1,15 @@
 <div align="center">
 
-<img src="src/assets/logo.png" alt="Cheating Daddy logo" width="96" height="96" />
+<img src="src/assets/logo.png" alt="Cheating Daddy Krypton logo" width="96" height="96" />
 
-# Cheating Daddy
+# Cheating Daddy Krypton
 
 **An open-source AI companion for meetings, study and speeches**
 
 It listens, looks at your screen when you ask, and answers with the AI **you** choose:<br />
 your Claude or Google AI Pro subscription, your own API keys, or a model running entirely on your PC.
 
-[**Download**](https://github.com/Jenakonda/cheating-daddy-Modify/releases/latest) ·
+[**Download**](https://github.com/Jenakonda/cheating-daddy-Krypton/releases/latest) ·
 [**Modes**](#four-ways-to-think) ·
 [**Teleprompter**](#teleprompter) ·
 [**Themes**](#nine-looks) ·
@@ -17,8 +17,8 @@ your Claude or Google AI Pro subscription, your own API keys, or a model running
 [**Shortcuts**](#keyboard-shortcuts) ·
 [**Privacy**](#privacy-and-local-data)
 
-[![Release](https://img.shields.io/github/v/release/Jenakonda/cheating-daddy-Modify?style=flat-square&color=8b9cff&label=release)](https://github.com/Jenakonda/cheating-daddy-Modify/releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/Jenakonda/cheating-daddy-Modify/ci.yml?branch=master&style=flat-square&label=tests)](https://github.com/Jenakonda/cheating-daddy-Modify/actions)
+[![Release](https://img.shields.io/github/v/release/Jenakonda/cheating-daddy-Krypton?style=flat-square&color=8b9cff&label=release)](https://github.com/Jenakonda/cheating-daddy-Krypton/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/Jenakonda/cheating-daddy-Krypton/ci.yml?branch=master&style=flat-square&label=tests)](https://github.com/Jenakonda/cheating-daddy-Krypton/actions)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-1e293b?style=flat-square)
 ![Electron](https://img.shields.io/badge/Electron-45-1e293b?style=flat-square&logo=electron&logoColor=white)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-2563eb?style=flat-square)](LICENSE)
@@ -150,13 +150,13 @@ Change the whole mood in **Settings → Appearance**: pick a theme and set how s
 
 ### Windows: installer or portable ZIP
 
-1. Download **`Cheating-Daddy-Setup.exe`** or **`Cheating.Daddy-win32-x64-*.zip`** from the [**latest release**](https://github.com/Jenakonda/cheating-daddy-Modify/releases/latest). No Node.js needed.
-2. Run the installer, or extract the ZIP and start `Cheating Daddy.exe`.
+1. Download **`Cheating-Daddy-Krypton-Setup.exe`** or **`Cheating.Daddy.Krypton-win32-x64-*.zip`** from the [**latest release**](https://github.com/Jenakonda/cheating-daddy-Krypton/releases/latest). No Node.js needed.
+2. Run the installer, or extract the ZIP and start `Cheating Daddy Krypton.exe`.
     > First launch on an unsigned build: Windows SmartScreen → **More info** → **Run anyway**.
 
 ### Linux: `.deb` or AppImage (x64)
 
-Releases after 0.15.0 also have Linux packages. macOS is not supported.
+Linux packages are available from version 0.16.0. macOS is not supported.
 
 - **Ubuntu, Debian:** download the `.deb` and run `sudo apt install ./cheating-daddy_*_amd64.deb` in its folder. This also installs what sound recording and Local mode need.
 - **Other distributions:** download the AppImage, allow it to run (`chmod +x Cheating*.AppImage`) and start it. Install `parec` (`pulseaudio-utils` or `libpulse`) and the OpenMP library (`libgomp`) yourself. Ubuntu 23.10 and newer block the sandbox an AppImage needs, so use the `.deb` there.
@@ -196,8 +196,8 @@ The app runs from source on Windows and Linux (x64).
 | **Antigravity `agy`** (Google AI Pro) | `irm https://antigravity.google/cli/install.ps1 \| iex`, then run `agy` (Linux: `install.sh`)               |
 
 ```bash
-git clone https://github.com/Jenakonda/cheating-daddy-Modify.git
-cd cheating-daddy-Modify
+git clone https://github.com/Jenakonda/cheating-daddy-Krypton.git
+cd cheating-daddy-Krypton
 npm install
 npm start
 ```

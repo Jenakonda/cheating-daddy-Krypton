@@ -29,7 +29,7 @@ test('checkForUpdates reports a newer release of this fork', async () => {
         },
     });
 
-    assert.match(requestedUrl, /Jenakonda\/cheating-daddy-Modify\/releases\/latest$/);
+    assert.match(requestedUrl, /Jenakonda\/cheating-daddy-Krypton\/releases\/latest$/);
     assert.equal(result.updateAvailable, true);
     assert.equal(result.latestVersion, '0.10.0');
     assert.equal(result.url, `https://github.com/${DEFAULT_REPO}/releases/tag/v0.10.0`);

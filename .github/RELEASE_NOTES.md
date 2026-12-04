@@ -1,18 +1,38 @@
-## Cheating Daddy 0.15.0 — Teleprompter
+## Cheating Daddy Krypton 0.16.0 — Linux and a new name
+
+### New name and icon
+
+The app is now **Cheating Daddy Krypton**, with the krypton cell of the periodic table as its icon. Your settings, keys and history stay as they are. On Windows the installer replaces the old `Cheating Daddy` shortcuts with new ones; a copy pinned to the taskbar has to be pinned again.
 
 ### Added
 
-A new **Teleprompter** screen for your speeches and presentations.
+**Linux (x64)**, as a `.deb` package and an AppImage.
 
-- **Scripts** are kept on your computer and saved as you type.
-- **Import** `.txt`, `.md`, `.docx`, `.pdf`, `.odt`, `.odp`, `.rtf`, `.html` and `.pptx`; a presentation gives its **speaker notes**, one part per slide.
-- **Auto** scrolls at 60–220 words per minute after an optional 3-2-1 countdown, **Manual** goes line by line, and the mouse wheel works in both.
-- A reading line, adjustable text size and column width, the remaining time and a clickable progress bar.
-- A line in `[square brackets]` is a note to yourself: it is highlighted and not counted in the reading time.
-- <kbd>Space</kbd> or a click starts and pauses, <kbd>PageUp</kbd> / <kbd>PageDown</kbd> move by line, and <kbd>Ctrl</kbd> + <kbd>Enter</kbd> works while another app is in front.
+- The computer's sound is recorded with `parec` (PulseAudio or PipeWire); the `.deb` installs it.
+- Local mode downloads and runs its speech recognition and language model on Linux too.
+- On a Wayland desktop the app restarts itself under XWayland, so that the window can be moved and kept on top.
+- `claude`, `agy` and `gemini` are also found in Node versions installed with nvm, and **Sign In** opens your terminal program.
+- Without a system keyring the app warns that API keys are saved without protection.
 
-Your scripts appear under **Settings → Data and storage**, where they can be cleared.
+Linux support is new and has been tried on Ubuntu 26.04 only. Some things differ there:
+
+- Screen sharing and screenshots **do** show the window.
+- Global shortcuts work only while the app has the keyboard.
+- Ubuntu 23.10 and newer block the sandbox an AppImage needs: use the `.deb`.
+
+### Changed
+
+- Electron is updated from 30 to 45.
+- macOS is no longer supported.
+
+### Fixed
+
+- Saving one API key no longer erases other saved keys that cannot be opened at that moment.
 
 ### Install
 
-Download **`Cheating-Daddy-Setup.exe`** (installer) or the **portable ZIP** below. On an unsigned build, click **More info → Run anyway** in Windows SmartScreen once.
+**Windows:** download **`Cheating-Daddy-Krypton-Setup.exe`** (installer) or the **portable ZIP** below. On an unsigned build, click **More info → Run anyway** in Windows SmartScreen once.
+
+**Ubuntu, Debian:** download the `.deb` and run `sudo apt install ./cheating-daddy_*_amd64.deb` in its folder.
+
+**Other distributions:** download the AppImage, allow it to run (`chmod +x Cheating*.AppImage`) and start it. Install `parec` and the OpenMP library (`libgomp`) yourself.

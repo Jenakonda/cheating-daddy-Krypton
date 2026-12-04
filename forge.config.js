@@ -2,13 +2,13 @@ const { FusesPlugin } = require('@electron-forge/plugin-fuses');
 const { FuseV1Options, FuseVersion } = require('@electron/fuses');
 const { RUNTIME_PATH, fetchAppImageRuntime } = require('./scripts/appimage-runtime');
 
-// Linux packages are built on Linux. Their program has the package's name, without spaces;
-// Windows keeps "Cheating Daddy.exe", which the shortcuts of earlier installs point to.
+// Linux packages are built on Linux. Their program has the package's name, without spaces.
+// The installer's `name` (cheating_daddy) is its folder and identity: an update needs it unchanged.
 const LINUX_NAME = 'cheating-daddy';
 const LINUX_DESKTOP = {
     name: LINUX_NAME,
     bin: LINUX_NAME,
-    productName: 'Cheating Daddy',
+    productName: 'Cheating Daddy Krypton',
     genericName: 'AI Assistant',
     description: 'AI assistant for interviews and learning',
     categories: ['Development', 'Education'],
@@ -20,7 +20,7 @@ module.exports = {
         asar: true,
         // docs holds the README pictures and animations, which the app does not use
         ignore: [/^\/docs(\/|$)/, /^\/test(-ui|-native)?(\/|$)/, /^\/scripts(\/|$)/, /^\/\.github(\/|$)/, /^\/Start-Silent\.vbs$/],
-        name: 'Cheating Daddy',
+        name: 'Cheating Daddy Krypton',
         icon: 'src/assets/logo',
         ...(process.platform === 'linux' ? { executableName: LINUX_NAME } : {}),
     },
@@ -35,9 +35,9 @@ module.exports = {
             name: '@electron-forge/maker-squirrel',
             config: {
                 name: 'cheating_daddy',
-                productName: 'Cheating Daddy',
-                shortcutName: 'Cheating Daddy',
-                setupExe: 'Cheating-Daddy-Setup.exe',
+                productName: 'Cheating Daddy Krypton',
+                shortcutName: 'Cheating Daddy Krypton',
+                setupExe: 'Cheating-Daddy-Krypton-Setup.exe',
                 setupIcon: 'src/assets/logo.ico',
                 createDesktopShortcut: true,
                 createStartMenuShortcut: true,
@@ -54,8 +54,8 @@ module.exports = {
                 options: {
                     ...LINUX_DESKTOP,
                     section: 'devel',
-                    maintainer: 'cheating-daddy-Modify',
-                    homepage: 'https://github.com/Jenakonda/cheating-daddy-Modify',
+                    maintainer: 'cheating-daddy-Krypton',
+                    homepage: 'https://github.com/Jenakonda/cheating-daddy-Krypton',
                     // The library of the local programs and the recorder of the system sound
                     depends: ['libgomp1', 'pulseaudio-utils'],
                 },
