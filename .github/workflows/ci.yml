@@ -48,8 +48,7 @@ jobs:
                   summary=$(sed -n '/failing tests:/,$p' test-output.log | head -c 6000)
                   [ -n "$summary" ] || summary=$(tail -c 4000 test-output.log)
                   summary=${summary//'%'/'%25'}
-                  echo "::error::${summary//$'
-'/'%0A'}"
+                  echo "::error::${summary//$'\n'/'%0A'}"
 
     ui-smoke:
         name: UI smoke test (${{ matrix.os }})
@@ -99,5 +98,4 @@ jobs:
                   summary=$(sed -n '/failing tests:/,$p' test-output.log | head -c 6000)
                   [ -n "$summary" ] || summary=$(tail -c 4000 test-output.log)
                   summary=${summary//'%'/'%25'}
-                  echo "::error::${summary//$'
-'/'%0A'}"
+                  echo "::error::${summary//$'\n'/'%0A'}"
