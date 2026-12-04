@@ -122,39 +122,46 @@ test('presets and data usage work against a real profile', { timeout: 120000 }, 
     }
 });
 
-test('saved API keys are encrypted on disk with the operating system and still readable by the app', { timeout: 120000 }, async () => {
-    const app = await startApp({
-        seed: {
-            'config.json': { configVersion: 1, onboarded: true, layout: 'normal' },
-            'credentials.json': { apiKey: 'plain-gemini-key-123', groqApiKey: 'plain-groq-key-456', cloudToken: 'old-token' },
-        },
-    });
-    try {
-        await waitFor(() => app.evaluate(`!!(window.cheatingDaddy && window.cheatingDaddy.storage)`), { label: 'the renderer API' });
+// Without a keyring (as on the Linux CI runner) the app cannot encrypt and keeps the keys as they are
+const noKeyring = process.platform === 'linux' && Boolean(process.env.CI) && 'the Linux CI runner has no keyring';
 
-        // The app reads the real values back
-        assert.equal(await app.evaluate('cheatingDaddy.storage.getApiKey()'), 'plain-gemini-key-123');
-        const credentials = await app.evaluate('cheatingDaddy.storage.getCredentials()');
-        assert.equal(credentials.groqApiKey, 'plain-groq-key-456');
-        assert.ok(!('cloudToken' in credentials));
+test(
+    'saved API keys are encrypted on disk with the operating system and still readable by the app',
+    { timeout: 120000, skip: noKeyring },
+    async () => {
+        const app = await startApp({
+            seed: {
+                'config.json': { configVersion: 1, onboarded: true, layout: 'normal' },
+                'credentials.json': { apiKey: 'plain-gemini-key-123', groqApiKey: 'plain-groq-key-456', cloudToken: 'old-token' },
+            },
+        });
+        try {
+            await waitFor(() => app.evaluate(`!!(window.cheatingDaddy && window.cheatingDaddy.storage)`), { label: 'the renderer API' });
 
-        // On disk they are encrypted
-        const onDisk = fs.readFileSync(path.join(app.configDir, 'credentials.json'), 'utf8');
-        assert.ok(!onDisk.includes('plain-gemini-key-123'), 'the Gemini key is stored in clear text');
-        assert.ok(!onDisk.includes('plain-groq-key-456'), 'the Groq key is stored in clear text');
-        assert.ok(!onDisk.includes('old-token'));
-        assert.ok(onDisk.includes('enc:v1:'));
+            // The app reads the real values back
+            assert.equal(await app.evaluate('cheatingDaddy.storage.getApiKey()'), 'plain-gemini-key-123');
+            const credentials = await app.evaluate('cheatingDaddy.storage.getCredentials()');
+            assert.equal(credentials.groqApiKey, 'plain-groq-key-456');
+            assert.ok(!('cloudToken' in credentials));
 
-        // A key saved from the UI is encrypted as well
-        await app.evaluate(`cheatingDaddy.storage.setApiKey('another-key-789')`);
-        const afterSave = fs.readFileSync(path.join(app.configDir, 'credentials.json'), 'utf8');
-        assert.ok(!afterSave.includes('another-key-789'));
-        assert.equal(await app.evaluate('cheatingDaddy.storage.getApiKey()'), 'another-key-789');
-        assert.equal((await app.evaluate('cheatingDaddy.storage.getCredentials()')).groqApiKey, 'plain-groq-key-456');
-    } finally {
-        await app.stop();
+            // On disk they are encrypted
+            const onDisk = fs.readFileSync(path.join(app.configDir, 'credentials.json'), 'utf8');
+            assert.ok(!onDisk.includes('plain-gemini-key-123'), 'the Gemini key is stored in clear text');
+            assert.ok(!onDisk.includes('plain-groq-key-456'), 'the Groq key is stored in clear text');
+            assert.ok(!onDisk.includes('old-token'));
+            assert.ok(onDisk.includes('enc:v1:'));
+
+            // A key saved from the UI is encrypted as well
+            await app.evaluate(`cheatingDaddy.storage.setApiKey('another-key-789')`);
+            const afterSave = fs.readFileSync(path.join(app.configDir, 'credentials.json'), 'utf8');
+            assert.ok(!afterSave.includes('another-key-789'));
+            assert.equal(await app.evaluate('cheatingDaddy.storage.getApiKey()'), 'another-key-789');
+            assert.equal((await app.evaluate('cheatingDaddy.storage.getCredentials()')).groqApiKey, 'plain-groq-key-456');
+        } finally {
+            await app.stop();
+        }
     }
-});
+);
 
 test('Home suggests a better speech model and offers vocabulary hints', { timeout: 120000 }, async () => {
     const app = await startApp({ seed: { 'config.json': { configVersion: 1, onboarded: true, layout: 'normal' } } });

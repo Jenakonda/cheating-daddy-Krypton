@@ -240,7 +240,7 @@ function parseNpmCmdShim(cmdFilePath) {
         }
 
         // The shim writes Windows separators
-        const targetPath = path.resolve(path.dirname(cmdFilePath), ...match[1].split(/[\/]+/));
+        const targetPath = path.resolve(path.dirname(cmdFilePath), ...match[1].split(/[\\/]+/));
         if (fs.existsSync(targetPath) && fs.statSync(targetPath).isFile()) {
             return targetPath;
         }
