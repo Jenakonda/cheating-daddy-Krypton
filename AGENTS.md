@@ -55,9 +55,10 @@ npm run test:native # real whisper.cpp and llama.cpp, downloads about 1.2 GB (CI
 
 ## Tests, CI and releases
 
-- CI (`.github/workflows/ci.yml`) runs the tests on every push to `master` and every pull request.
-- Pushing a `v*` tag runs `.github/workflows/release.yml`: it runs the tests, builds the Windows installer and portable ZIP,
-  and publishes a GitHub release using `.github/RELEASE_NOTES.md`.
+- CI (`.github/workflows/ci.yml`) runs the tests on every push to `master` and every pull request, and builds the
+  Linux packages and checks that they start (`scripts/check-linux-package.sh`).
+- Pushing a `v*` tag runs `.github/workflows/release.yml`: it runs the tests, builds the Windows installer and portable ZIP
+  and the Linux `.deb` and AppImage, and publishes a GitHub release using `.github/RELEASE_NOTES.md`.
 - To release: bump the version in `package.json`, rewrite `.github/RELEASE_NOTES.md`, update the README if needed, commit,
   then tag and push.
 

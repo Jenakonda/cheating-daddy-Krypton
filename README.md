@@ -19,8 +19,8 @@ your Claude or Google AI Pro subscription, your own API keys, or a model running
 
 [![Release](https://img.shields.io/github/v/release/Jenakonda/cheating-daddy-Modify?style=flat-square&color=8b9cff&label=release)](https://github.com/Jenakonda/cheating-daddy-Modify/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/Jenakonda/cheating-daddy-Modify/ci.yml?branch=master&style=flat-square&label=tests)](https://github.com/Jenakonda/cheating-daddy-Modify/actions)
-![Platform](https://img.shields.io/badge/platform-Windows-1e293b?style=flat-square)
-![Electron](https://img.shields.io/badge/Electron-30-1e293b?style=flat-square&logo=electron&logoColor=white)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-1e293b?style=flat-square)
+![Electron](https://img.shields.io/badge/Electron-45-1e293b?style=flat-square&logo=electron&logoColor=white)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-2563eb?style=flat-square)](LICENSE)
 
 <img src="docs/media/hero.svg" width="100%" alt="The app in motion: choosing a provider, an answer arriving during a session, and the teleprompter scrolling" />
@@ -148,21 +148,45 @@ Change the whole mood in **Settings → Appearance**: pick a theme and set how s
 
 ## Quick start
 
-### Windows installer or portable ZIP
+### Windows: installer or portable ZIP
 
 1. Download **`Cheating-Daddy-Setup.exe`** or **`Cheating.Daddy-win32-x64-*.zip`** from the [**latest release**](https://github.com/Jenakonda/cheating-daddy-Modify/releases/latest). No Node.js needed.
 2. Run the installer, or extract the ZIP and start `Cheating Daddy.exe`.
     > First launch on an unsigned build: Windows SmartScreen → **More info** → **Run anyway**.
-3. On **Home**, pick a mode with the tabs at the top:
-    - **CLI:** under **CLI Availability**, click **Install & Sign In** on the **Claude CLI** or **Gemini (`agy`)** card. The CLI is installed and you sign in with your subscription in one click.
-    - **API:** open the **Gemini** section and paste your [API key](https://aistudio.google.com/apikey).
+
+### Linux: `.deb` or AppImage (x64)
+
+Releases after 0.15.0 also have Linux packages. macOS is not supported.
+
+- **Ubuntu, Debian:** download the `.deb` and run `sudo apt install ./cheating-daddy_*_amd64.deb` in its folder. This also installs what sound recording and Local mode need.
+- **Other distributions:** download the AppImage, allow it to run (`chmod +x Cheating*.AppImage`) and start it. Install `parec` (`pulseaudio-utils` or `libpulse`) and the OpenMP library (`libgomp`) yourself. Ubuntu 23.10 and newer block the sandbox an AppImage needs, so use the `.deb` there.
+
+<details>
+<summary><b>What is different on Linux</b></summary>
+
+<br />
+
+- API keys need a keyring (GNOME Keyring or KWallet) to be protected. Without one the app says so beside the key fields.
+- `claude`, `agy` and `gemini` are found on the `PATH`, in their usual folders and in Node versions installed with nvm, also when the app is started from the desktop menu. A CLI somewhere else can be set under **Custom CLI Executable Paths**. **Sign In** opens your terminal program.
+- On a Wayland desktop the app restarts itself under XWayland, because a native Wayland window cannot be moved or kept on top. Start it with `--ozone-platform=wayland` to turn this off.
+- Global shortcuts work only while the app has the keyboard. **Hide** minimizes the window, so bring it back from the dock.
+- Screen sharing and screenshots **do** show the window: Linux has no content protection.
+
+</details>
+
+### First start
+
+On **Home**, pick a mode with the tabs at the top:
+
+- **CLI:** under **CLI Availability**, click **Install & Sign In** on the **Claude CLI** or **Gemini (`agy`)** card. The CLI is installed and you sign in with your subscription in one click.
+- **API:** open the **Gemini** section and paste your [API key](https://aistudio.google.com/apikey).
 
 <details>
 <summary><b>Run from source</b></summary>
 
 <br />
 
-Ready-made downloads are built for Windows only. Linux support is in progress: the app can be run from source on x64, including system audio, local speech recognition and Local mode. macOS is not supported.
+The app runs from source on Windows and Linux (x64).
 
 **Prerequisites:** [Node.js](https://nodejs.org/) v22.12+ and, for CLI mode, at least one subscription CLI:
 
@@ -180,12 +204,10 @@ npm start
 
 > Electron is downloaded on the first launch. If launching fails with `Electron binary not found`, run `node node_modules/electron/install.js` once.
 
-**On Linux** (tried on Ubuntu 26.04) there are a few more things to know:
+**On Linux** (tried on Ubuntu 26.04) running from source needs a few more things:
 
 - `npm install` needs npm 10 or newer. With an older one, run `npx --yes npm@11 install` and then `node node_modules/electron/install.js`.
 - Install the sound recorder and the library of the local programs: `sudo apt install pulseaudio-utils libgomp1`.
-- API keys need a keyring (GNOME Keyring or KWallet) to be protected. Without one the app says so beside the key fields.
-- `claude`, `agy` and `gemini` are found on the `PATH`, in their usual folders and in Node versions installed with nvm, also when the app is started from the desktop menu. A CLI somewhere else can be set under **Custom CLI Executable Paths**. **Sign In** opens your terminal program.
 - If launching fails with `SUID sandbox helper binary was found, but is not configured correctly` (Ubuntu 23.10 and newer), run this in the project folder, and again after Electron is updated:
 
     ```bash
@@ -193,17 +215,16 @@ npm start
     sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
     ```
 
-- On a Wayland desktop the app restarts itself under XWayland, because a native Wayland window cannot be moved or kept on top. Start it with `--ozone-platform=wayland` to turn this off.
-- Because of that restart, `npm run start:dev` gives the terminal back while the app is still running. To keep it attached, so that <kbd>Ctrl</kbd> + <kbd>C</kbd> stops the app, run `npm run start:dev -- -- --ozone-platform=x11`.
-- Global shortcuts work only while the app has the keyboard. **Hide** minimizes the window, so bring it back from the dock.
-- Screen sharing and screenshots **do** show the window: Linux has no content protection.
+- Because of the restart under XWayland, `npm run start:dev` gives the terminal back while the app is still running. To keep it attached, so that <kbd>Ctrl</kbd> + <kbd>C</kbd> stops the app, run `npm run start:dev -- -- --ozone-platform=x11`.
 
-| Command             | What it does                                                  |
-| ------------------- | ------------------------------------------------------------- |
-| `npm start`         | Console-less launch (or double-click `Start-Silent.vbs`)      |
-| `npm run start:dev` | Development launch with terminal logs                         |
-| `npm test`          | Run the automated test suite                                  |
-| `npm run make`      | Build the Windows installer and portable ZIP into `out/make/` |
+| Command             | What it does                                             |
+| ------------------- | -------------------------------------------------------- |
+| `npm start`         | Console-less launch (or double-click `Start-Silent.vbs`) |
+| `npm run start:dev` | Development launch with terminal logs                    |
+| `npm test`          | Run the automated test suite                             |
+| `npm run make`      | Build the downloads for this system into `out/make/`     |
+
+On Windows `npm run make` builds the installer and the portable ZIP. On Linux it builds the `.deb` and the AppImage, which needs `fakeroot` and `squashfs-tools`; the AppImage runtime is downloaded and its checksum checked.
 
 </details>
 

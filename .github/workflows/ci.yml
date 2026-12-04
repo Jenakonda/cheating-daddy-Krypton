@@ -99,3 +99,56 @@ jobs:
                   [ -n "$summary" ] || summary=$(tail -c 4000 test-output.log)
                   summary=${summary//'%'/'%25'}
                   echo "::error::${summary//$'\n'/'%0A'}"
+
+    package-linux:
+        name: Linux packages
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v4
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Ensure Electron binary is ready
+              run: node node_modules/electron/install.js
+
+            - name: Install packaging tools
+              run: sudo apt-get update && sudo apt-get install -y fakeroot squashfs-tools xvfb
+
+            - name: Build the .deb and the AppImage
+              shell: bash
+              run: |
+                  set -o pipefail
+                  npm run make 2>&1 | tee test-output.log
+
+            - name: Check that both packages start
+              shell: bash
+              run: |
+                  set -o pipefail
+                  bash scripts/check-linux-package.sh 2>&1 | tee -a test-output.log
+
+            # The full log needs a GitHub sign-in, the annotation does not
+            - name: Show the failures
+              if: failure()
+              shell: bash
+              run: |
+                  summary=$(tail -c 5000 test-output.log)
+                  summary=${summary//'%'/'%25'}
+                  echo "::error::${summary//$'\n'/'%0A'}"
+
+            - name: Upload the packages
+              uses: actions/upload-artifact@v4
+              with:
+                  name: cheating-daddy-linux
+                  retention-days: 7
+                  path: |
+                      out/make/deb/x64/*.deb
+                      out/make/AppImage/x64/*.AppImage
