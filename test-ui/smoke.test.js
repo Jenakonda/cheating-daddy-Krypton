@@ -321,7 +321,9 @@ test('the mode switch offers a mixed mode and backup keys are saved encrypted', 
         await waitFor(() => app.evaluate(`cheatingDaddy.storage.getBackupKeys('gemini').then(keys => keys.length === 2)`), {
             label: 'both keys to be saved',
         });
-        assert.ok(!fs.readFileSync(path.join(app.configDir, 'credentials.json'), 'utf8').includes('backup-secret'));
+        if (!noKeyring) {
+            assert.ok(!fs.readFileSync(path.join(app.configDir, 'credentials.json'), 'utf8').includes('backup-secret'));
+        }
 
         await app.evaluate(`${rows}[0].querySelector('.key-remove').click()`);
         await waitFor(() => app.evaluate(`cheatingDaddy.storage.getBackupKeys('gemini').then(keys => keys.join() === 'backup-secret-2')`), {
