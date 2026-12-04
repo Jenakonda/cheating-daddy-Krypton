@@ -10,7 +10,7 @@ const originalLoad = Module._load;
 Module._load = function (request, ...rest) {
     return request === 'ws' ? class {} : originalLoad.call(this, request, ...rest);
 };
-const { isolatedEnvironment } = require('../test-ui/harness');
+const { isolatedEnvironment, profileConfigDir } = require('../test-ui/harness');
 Module._load = originalLoad;
 
 test('the app under test gets neither the developer folders nor the installed CLIs', t => {
@@ -36,4 +36,9 @@ test('the app under test gets neither the developer folders nor the installed CL
         assert.ok(env[name].startsWith(profile), name);
     }
     assert.equal(env.ELECTRON_RUN_AS_NODE, undefined);
+});
+
+test('the fake profile keeps settings where the app looks for them on each system', () => {
+    assert.equal(profileConfigDir('home', 'win32'), path.join('home', 'AppData', 'Roaming', 'cheating-daddy-config'));
+    assert.equal(profileConfigDir('home', 'linux'), path.join('home', '.config', 'cheating-daddy-config'));
 });

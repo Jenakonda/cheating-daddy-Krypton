@@ -2,7 +2,7 @@ name: CI
 
 on:
     push:
-        branches: [master]
+        branches: [master, Refactoring]
     pull_request:
 
 permissions:
@@ -14,11 +14,12 @@ concurrency:
 
 jobs:
     test:
-        name: Tests (Node ${{ matrix.node-version }})
-        runs-on: windows-latest
+        name: Tests (${{ matrix.os }}, Node ${{ matrix.node-version }})
+        runs-on: ${{ matrix.os }}
         strategy:
             fail-fast: false
             matrix:
+                os: [windows-latest, ubuntu-latest]
                 node-version: [22, 24]
         steps:
             - name: Checkout repository
@@ -37,8 +38,12 @@ jobs:
               run: npm test
 
     ui-smoke:
-        name: UI smoke test
-        runs-on: windows-latest
+        name: UI smoke test (${{ matrix.os }})
+        runs-on: ${{ matrix.os }}
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [windows-latest, ubuntu-latest]
         timeout-minutes: 15
         steps:
             - name: Checkout repository
@@ -57,4 +62,12 @@ jobs:
               run: node node_modules/electron/install.js
 
             - name: Run UI smoke tests
+              if: runner.os == 'Windows'
               run: npm run test:ui
+
+            # Electron needs a display, and Ubuntu 24.04 blocks the sandbox it uses unless this is allowed
+            - name: Run UI smoke tests under a virtual display
+              if: runner.os == 'Linux'
+              run: |
+                  sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+                  xvfb-run --auto-servernum npm run test:ui

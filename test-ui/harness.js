@@ -61,9 +61,16 @@ function isolatedEnvironment(profileDir, source = process.env) {
     return env;
 }
 
+/** The same folder the app itself uses under this fake home (see getConfigDir in src/storage.js). */
+function profileConfigDir(profileDir, platform = process.platform) {
+    return platform === 'win32'
+        ? path.join(profileDir, 'AppData', 'Roaming', 'cheating-daddy-config')
+        : path.join(profileDir, '.config', 'cheating-daddy-config');
+}
+
 /** Writes files into the fake profile before the app starts. Paths are relative to the config folder. */
 function seedConfig(profileDir, files) {
-    const configDir = path.join(profileDir, 'AppData', 'Roaming', 'cheating-daddy-config');
+    const configDir = profileConfigDir(profileDir);
     fs.mkdirSync(configDir, { recursive: true });
     for (const [name, content] of Object.entries(files)) {
         fs.writeFileSync(path.join(configDir, name), typeof content === 'string' ? content : JSON.stringify(content, null, 2));
@@ -177,8 +184,8 @@ async function startApp({ seed = null } = {}) {
         consoleErrors,
         logs,
         profileDir,
-        configDir: path.join(profileDir, 'AppData', 'Roaming', 'cheating-daddy-config'),
+        configDir: profileConfigDir(profileDir),
     };
 }
 
-module.exports = { startApp, waitFor, sleep, isolatedEnvironment };
+module.exports = { startApp, waitFor, sleep, isolatedEnvironment, profileConfigDir };

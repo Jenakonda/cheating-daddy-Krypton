@@ -45,7 +45,8 @@ function isAgyBinary(binaryPath) {
     if (typeof binaryPath !== 'string' || !binaryPath.trim()) {
         return false;
     }
-    const base = path
+    // win32 rules split on both slashes, so a Windows path is understood on Linux too
+    const base = path.win32
         .basename(binaryPath.trim())
         .toLowerCase()
         .replace(/\.(exe|cmd|bat|js|mjs|cjs)$/i, '');
@@ -249,7 +250,8 @@ function parseNpmCmdShim(cmdFilePath) {
             return null;
         }
 
-        const targetPath = path.resolve(path.dirname(cmdFilePath), match[1]);
+        // The shim writes Windows separators
+        const targetPath = path.resolve(path.dirname(cmdFilePath), ...match[1].split(/[\/]+/));
         if (fs.existsSync(targetPath) && fs.statSync(targetPath).isFile()) {
             return targetPath;
         }
