@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { isSafeExternalUrl } = require('../src/utils/external-url');
 
 test('isSafeExternalUrl accepts only http and https links', () => {
-    assert.equal(isSafeExternalUrl('https://github.com/Jenakonda/cheating-daddy-Modify/releases/latest'), true);
+    assert.equal(isSafeExternalUrl('https://github.com/Jenakonda/cheating-daddy-Krypton/releases/latest'), true);
     assert.equal(isSafeExternalUrl('http://example.com/path?q=1'), true);
 
     assert.equal(isSafeExternalUrl('file:///C:/Windows/System32/calc.exe'), false);

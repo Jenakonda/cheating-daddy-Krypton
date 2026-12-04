@@ -33,6 +33,17 @@ test('values round-trip through encryption and are not stored in clear text', ()
     assert.deepEqual(store.decryptValue('plain-old-key'), { value: 'plain-old-key', ok: true });
 });
 
+test('keys count as unprotected without a keyring, also when Linux encrypts them with its built-in password', () => {
+    const linux = backend => ({ ...createFakeSafeStorage(), getSelectedStorageBackend: () => backend });
+
+    assert.equal(createSecretStore(createFakeSafeStorage()).isProtected(), true, 'Windows has no choice of backend');
+    assert.equal(createSecretStore(linux('gnome_libsecret')).isProtected(), true);
+    assert.equal(createSecretStore(linux('kwallet6')).isProtected(), true);
+    assert.equal(createSecretStore(linux('basic_text')).isProtected(), false);
+    assert.equal(createSecretStore(createFakeSafeStorage({ available: false })).isProtected(), false);
+    assert.equal(createSecretStore(null).isProtected(), false);
+});
+
 test('without encryption support values stay readable and nothing breaks', () => {
     for (const safeStorage of [
         null,
@@ -131,6 +142,16 @@ test('storage encrypts saved keys on disk, migrates old files and keeps working 
 
         // Running the migration again changes nothing
         assert.equal(storage.migrateCredentials().migrated, false);
+
+        // While the keyring is missing, saving one key does not wipe those that cannot be opened
+        const groqOnDisk = JSON.parse(fs.readFileSync(credentialsPath, 'utf8')).groqApiKey;
+        storage.setSecretStore(null);
+        assert.equal(storage.areKeysProtected(), false);
+        storage.setApiKey('typed-again');
+        assert.equal(JSON.parse(fs.readFileSync(credentialsPath, 'utf8')).groqApiKey, groqOnDisk);
+        storage.setSecretStore(createFakeSafeStorage());
+        assert.equal(storage.areKeysProtected(), true);
+        assert.deepEqual([storage.getApiKey(), storage.getGroqApiKey()], ['typed-again', 'plain-groq-key']);
     } finally {
         delete require.cache[storagePath];
         for (const [key, value] of Object.entries(previous)) {

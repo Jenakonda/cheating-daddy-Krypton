@@ -1,57 +1,116 @@
-name: Build & Release Windows App
+name: Build & Release
 
 on:
-  push:
-    tags:
-      - 'v*'
-  workflow_dispatch:
+    push:
+        tags:
+            - 'v*'
+    workflow_dispatch:
 
 permissions:
-  contents: write
+    contents: read
 
 jobs:
-  build-windows:
-    runs-on: windows-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+    build-windows:
+        runs-on: windows-latest
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'npm'
+            - name: Setup Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: '22'
+                  cache: 'npm'
 
-      - name: Install dependencies
-        run: npm ci
+            - name: Install dependencies
+              run: npm ci
 
-      - name: Ensure Electron binary is ready
-        run: node node_modules/electron/install.js
+            - name: Ensure Electron binary is ready
+              run: node node_modules/electron/install.js
 
-      - name: Ensure 7-Zip for winstaller is selected
-        working-directory: node_modules/electron-winstaller
-        run: node script/select-7z-arch.js
+            - name: Ensure 7-Zip for winstaller is selected
+              working-directory: node_modules/electron-winstaller
+              run: node script/select-7z-arch.js
 
-      - name: Run automated tests
-        run: npm test
+            - name: Run automated tests
+              run: npm test
 
-      - name: Build Windows installer and portable ZIP
-        run: npm run make
+            - name: Build Windows installer and portable ZIP
+              run: npm run make
 
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: cheating-daddy-windows
-          path: |
-            out/make/squirrel.windows/x64/Cheating-Daddy-Setup.exe
-            out/make/zip/win32/x64/*.zip
+            - name: Upload build artifacts
+              uses: actions/upload-artifact@v4
+              with:
+                  name: cheating-daddy-windows
+                  if-no-files-found: error
+                  path: |
+                      out/make/squirrel.windows/x64/Cheating-Daddy-Krypton-Setup.exe
+                      out/make/zip/win32/x64/*.zip
 
-      - name: Publish GitHub Release
+    build-linux:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v4
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: '22'
+                  cache: 'npm'
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Ensure Electron binary is ready
+              run: node node_modules/electron/install.js
+
+            - name: Install packaging tools
+              run: sudo apt-get update && sudo apt-get install -y fakeroot squashfs-tools xvfb
+
+            - name: Run automated tests
+              run: npm test
+
+            - name: Build the .deb and the AppImage
+              run: npm run make
+
+            - name: Check that both packages start
+              run: bash scripts/check-linux-package.sh
+
+            - name: Upload build artifacts
+              uses: actions/upload-artifact@v4
+              with:
+                  name: cheating-daddy-linux
+                  if-no-files-found: error
+                  path: |
+                      out/make/deb/x64/*.deb
+                      out/make/AppImage/x64/*.AppImage
+
+    # One job publishes, so that a release never has the files of only one system
+    publish:
+        needs: [build-windows, build-linux]
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          body_path: .github/RELEASE_NOTES.md
-          generate_release_notes: true
-          files: |
-            out/make/squirrel.windows/x64/Cheating-Daddy-Setup.exe
-            out/make/zip/win32/x64/*.zip
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v4
+
+            - name: Download build artifacts
+              uses: actions/download-artifact@v4
+              with:
+                  path: dist
+                  merge-multiple: true
+
+            - name: Publish GitHub Release
+              uses: softprops/action-gh-release@v2
+              with:
+                  body_path: .github/RELEASE_NOTES.md
+                  generate_release_notes: true
+                  fail_on_unmatched_files: true
+                  files: |
+                      dist/**/*.exe
+                      dist/**/*.zip
+                      dist/**/*.deb
+                      dist/**/*.AppImage

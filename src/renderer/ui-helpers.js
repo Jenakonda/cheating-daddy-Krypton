@@ -1,5 +1,5 @@
 // Presets, HTML safety, data management, export and clipboard helpers exposed to the UI.
-const { ipcRenderer, clipboard } = require('electron');
+const { ipcRenderer } = require('electron');
 const presetsLib = require('../utils/presets.js');
 const DOMPurify = require('../assets/purify-3.4.18.min.js');
 const { sessionToMarkdown, suggestExportFileName } = require('../utils/session-export.js');
@@ -55,37 +55,21 @@ const dataApi = {
     pruneHistory: async () => ipcRenderer.invoke('data:prune-history'),
 };
 
-function copyText(text) {
+// The clipboard belongs to the main process
+async function copyText(text) {
     try {
-        clipboard.writeText(String(text ?? ''));
-        return true;
+        const result = await ipcRenderer.invoke('clipboard:write-text', String(text ?? ''));
+        return Boolean(result?.success);
     } catch (error) {
         console.warn('Clipboard write failed:', error);
         return false;
     }
 }
 
-function readClipboardImage() {
+async function readClipboardImage() {
     try {
-        const img = clipboard.readImage();
-        if (!img || img.isEmpty()) {
-            return null;
-        }
-        const rawSize = img.getSize();
-        const resized = rawSize.width > 1280 ? img.resize({ width: 1280 }) : img;
-        const jpeg = resized.toJPEG(75);
-        if (!jpeg || jpeg.length === 0) {
-            return null;
-        }
-        const { width, height } = resized.getSize();
-        const base64 = jpeg.toString('base64');
-        return {
-            base64,
-            dataUrl: `data:image/jpeg;base64,${base64}`,
-            width,
-            height,
-            sizeKb: Math.max(1, Math.round(jpeg.length / 1024)),
-        };
+        const result = await ipcRenderer.invoke('clipboard:read-image');
+        return result?.data || null;
     } catch (error) {
         console.warn('Clipboard image read failed:', error);
         return null;

@@ -3,14 +3,16 @@ const assert = require('node:assert/strict');
 
 const { eventToAccelerator, findDuplicateKeybinds, getDefaultKeybinds, keyEventMatchesAccelerator } = require('../src/utils/keybinds');
 
-test('getDefaultKeybinds includes toggleMute for Windows and macOS', () => {
-    const winDefaults = getDefaultKeybinds(false);
-    assert.equal(winDefaults.nextStep, 'Ctrl+Enter');
-    assert.equal(winDefaults.toggleMute, 'Ctrl+Shift+M');
+test('getDefaultKeybinds uses Ctrl shortcuts', () => {
+    const defaults = getDefaultKeybinds();
+    assert.equal(defaults.nextStep, 'Ctrl+Enter');
+    assert.equal(defaults.toggleMute, 'Ctrl+Shift+M');
+});
 
-    const macDefaults = getDefaultKeybinds(true);
-    assert.equal(macDefaults.nextStep, 'Cmd+Enter');
-    assert.equal(macDefaults.toggleMute, 'Cmd+Shift+M');
+test('the Windows / Super key is recorded under the name Electron knows on Windows and Linux', () => {
+    const event = { code: 'KeyK', key: 'k', metaKey: true };
+    assert.deepEqual(eventToAccelerator(event), { status: 'ok', accelerator: 'Super+K' });
+    assert.equal(keyEventMatchesAccelerator(event, 'Super+K'), true);
 });
 
 test('eventToAccelerator supports Enter, NumpadEnter, function keys, nav keys, and Ukrainian layout', () => {
@@ -105,5 +107,5 @@ test('findDuplicateKeybinds detects case-insensitive collisions', () => {
         nextStep: ['toggleMute'],
         toggleMute: ['nextStep'],
     });
-    assert.deepEqual(findDuplicateKeybinds(getDefaultKeybinds(false)), {});
+    assert.deepEqual(findDuplicateKeybinds(getDefaultKeybinds()), {});
 });

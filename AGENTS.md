@@ -4,6 +4,8 @@ This repository is a fork of [`cheating-daddy`](https://github.com/sohzm/cheatin
 It is an Electron app that captures screen and audio and answers with an AI of the user's
 choice (Claude / Gemini CLI, bring-your-own API keys, or fully local models).
 The code is plain JavaScript (no TypeScript, React or bundler) and is packaged with Electron Forge.
+Supported platforms are Windows and, in progress, Linux. macOS is not supported (the last state with it is the tag
+`before-macos-removal`).
 
 ## Getting started
 
@@ -12,19 +14,21 @@ npm install
 npm start          # console-less launch
 npm run start:dev  # launch with terminal logs
 npm test           # automated tests (node:test)
+npm run test:native # real whisper.cpp and llama.cpp, downloads about 1.2 GB (CI runs it when that code changes)
 ```
 
 ## Project layout
 
 - `src/index.js`, `src/storage.js`, `src/utils/` – main process and shared logic (CommonJS).
-  Pure logic (presets, update check, data usage, export, health tracking, Gemini model choice, backup keys, mode routing) lives in small modules here
+  Pure logic (presets, update check, data usage, export, health tracking, Gemini model choice, backup keys, mode routing, reading audio from a recorder process, behavior that differs between Windows and Linux, clipboard handling) lives in small modules here
   without Electron imports, so it can be tested in Node.
 - `src/renderer/` – renderer entry (`index.js`, loaded as a classic script by `index.html`) and its modules:
   storage bridge, themes, provider start-up, screen/audio capture, UI helpers. It exposes `window.cheatingDaddy`.
 - `src/components/` – UI built with [Lit](https://lit.dev) web components (ES modules). Large views keep
   option lists and styles in a `main/` folder next to the view.
 - `src/assets/` – vendored libraries (Lit, marked, highlight.js, DOMPurify) and icons.
-- `test/` – tests. `docs/screenshots/` – README images.
+- `test/` – tests. `test-ui/` – checks of the running app. `test-native/` – checks with the downloaded AI programs.
+  `docs/screenshots/` – README images.
 
 ## Style
 
@@ -51,9 +55,10 @@ npm test           # automated tests (node:test)
 
 ## Tests, CI and releases
 
-- CI (`.github/workflows/ci.yml`) runs the tests on every push to `master` and every pull request.
-- Pushing a `v*` tag runs `.github/workflows/release.yml`: it runs the tests, builds the Windows installer and portable ZIP,
-  and publishes a GitHub release using `.github/RELEASE_NOTES.md`.
+- CI (`.github/workflows/ci.yml`) runs the tests on every push to `master` and every pull request, and builds the
+  Linux packages and checks that they start (`scripts/check-linux-package.sh`).
+- Pushing a `v*` tag runs `.github/workflows/release.yml`: it runs the tests, builds the Windows installer and portable ZIP
+  and the Linux `.deb` and AppImage, and publishes a GitHub release using `.github/RELEASE_NOTES.md`.
 - To release: bump the version in `package.json`, rewrite `.github/RELEASE_NOTES.md`, update the README if needed, commit,
   then tag and push.
 

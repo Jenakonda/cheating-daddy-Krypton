@@ -3,6 +3,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile, execFileSync, spawn } = require('child_process');
+const { getPlatformTraits } = require('./platform');
 
 const CLI_INSTALL_HINTS = {
     claude: {
@@ -45,11 +46,36 @@ function isAgyBinary(binaryPath) {
     if (typeof binaryPath !== 'string' || !binaryPath.trim()) {
         return false;
     }
-    const base = path
+    // win32 rules split on both slashes, so a Windows path is understood on Linux too
+    const base = path.win32
         .basename(binaryPath.trim())
         .toLowerCase()
         .replace(/\.(exe|cmd|bat|js|mjs|cjs)$/i, '');
     return base === 'agy' || base.startsWith('agy-') || base.includes('mock-agy');
+}
+
+/**
+ * The folders where Node versions installed with nvm keep their programs, newest version first.
+ * nvm puts them on the PATH of a terminal only, not of an app started from the desktop menu.
+ */
+function getNvmBinDirs(home = os.homedir(), nvmDir = process.env.NVM_DIR) {
+    const versions = path.join(nvmDir || path.join(home, '.nvm'), 'versions', 'node');
+    try {
+        return fs
+            .readdirSync(versions)
+            .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+            .map(version => path.join(versions, version, 'bin'));
+    } catch {
+        return [];
+    }
+}
+
+/** A CLI installed with npm starts through `#!/usr/bin/env node`, so the Node beside it has to be on the PATH. */
+function getNodeBesideEnv(binaryPath, platform = process.platform) {
+    if (platform === 'win32') return {};
+    const folder = path.dirname(binaryPath);
+    if (!fs.existsSync(path.join(folder, 'node'))) return {};
+    return { PATH: [folder, process.env.PATH].filter(Boolean).join(path.delimiter) };
 }
 
 function getCandidateBinaryPaths(commandName) {
@@ -88,31 +114,23 @@ function getCandidateBinaryPaths(commandName) {
         ];
     }
 
+    const fromNvm = getNvmBinDirs(home).map(folder => path.join(folder, commandName));
+
     if (commandName === 'claude') {
         return [
             path.join(home, '.local', 'bin', 'claude'),
             path.join(home, '.claude', 'local', 'claude'),
-            '/opt/homebrew/bin/claude',
             '/usr/local/bin/claude',
             path.join(home, '.npm-global', 'bin', 'claude'),
+            ...fromNvm,
         ];
     }
 
     if (commandName === 'agy') {
-        return [
-            path.join(home, '.local', 'bin', 'agy'),
-            '/opt/homebrew/bin/agy',
-            '/usr/local/bin/agy',
-            path.join(home, '.antigravity', 'bin', 'agy'),
-        ];
+        return [path.join(home, '.local', 'bin', 'agy'), '/usr/local/bin/agy', path.join(home, '.antigravity', 'bin', 'agy'), ...fromNvm];
     }
 
-    return [
-        '/opt/homebrew/bin/gemini',
-        '/usr/local/bin/gemini',
-        path.join(home, '.local', 'bin', 'gemini'),
-        path.join(home, '.npm-global', 'bin', 'gemini'),
-    ];
+    return ['/usr/local/bin/gemini', path.join(home, '.local', 'bin', 'gemini'), path.join(home, '.npm-global', 'bin', 'gemini'), ...fromNvm];
 }
 
 function selectPreferredWhereMatch(lines) {
@@ -145,7 +163,7 @@ function selectPreferredWhereMatch(lines) {
 }
 
 function findExecutableForCommand(commandName) {
-    const locator = process.platform === 'win32' ? 'where.exe' : 'which';
+    const locator = getPlatformTraits().commandLocator;
     try {
         const output = execFileSync(locator, [commandName], {
             encoding: 'utf8',
@@ -219,7 +237,7 @@ function resolveNodeExecutable() {
         return { command: process.execPath, env: {} };
     }
 
-    const locator = process.platform === 'win32' ? 'where.exe' : 'which';
+    const locator = getPlatformTraits().commandLocator;
     try {
         const output = execFileSync(locator, ['node'], {
             encoding: 'utf8',
@@ -249,7 +267,8 @@ function parseNpmCmdShim(cmdFilePath) {
             return null;
         }
 
-        const targetPath = path.resolve(path.dirname(cmdFilePath), match[1]);
+        // The shim writes Windows separators
+        const targetPath = path.resolve(path.dirname(cmdFilePath), ...match[1].split(/[\\/]+/));
         if (fs.existsSync(targetPath) && fs.statSync(targetPath).isFile()) {
             return targetPath;
         }
@@ -318,7 +337,7 @@ function resolveSpawnSpec(binaryPath, args = []) {
     return {
         command: binaryPath,
         args,
-        envPatch: {},
+        envPatch: getNodeBesideEnv(binaryPath),
         windowsVerbatimArguments: false,
         viaCmdShell: false,
     };
@@ -1807,7 +1826,7 @@ function buildCliSetupScript({ provider, action = 'install', resolvedPath = '', 
     const safeResolved = typeof resolvedPath === 'string' && resolvedPath.trim() && isSafeCustomPath(resolvedPath.trim()) ? resolvedPath.trim() : '';
 
     if (platform === 'win32') {
-        const windowTitle = escapePowerShellSingleQuoted(`Cheating Daddy — ${hint.label}`);
+        const windowTitle = escapePowerShellSingleQuoted(`Cheating Daddy Krypton — ${hint.label}`);
         const envCleanup = [
             'Remove-Item Env:ANTHROPIC_API_KEY -ErrorAction SilentlyContinue',
             'Remove-Item Env:ANTHROPIC_AUTH_TOKEN -ErrorAction SilentlyContinue',
@@ -1835,14 +1854,14 @@ function buildCliSetupScript({ provider, action = 'install', resolvedPath = '', 
                 `try { ${hint.installWin} } catch { Write-Host "Install error: $_" -ForegroundColor Red; exit 1 }`,
                 ...pathRefresh,
                 "Write-Host ''",
-                "Write-Host 'Sign in via your browser, then close this window and return to Cheating Daddy.' -ForegroundColor Green",
+                "Write-Host 'Sign in via your browser, then close this window and return to Cheating Daddy Krypton.' -ForegroundColor Green",
                 loginInvocation
             );
         } else {
             lines.push(
                 ...pathRefresh,
                 `Write-Host '=== Sign in to ${escapePowerShellSingleQuoted(hint.label)} ===' -ForegroundColor Cyan`,
-                "Write-Host 'Sign in via your browser, then close this window and return to Cheating Daddy.' -ForegroundColor Green",
+                "Write-Host 'Sign in via your browser, then close this window and return to Cheating Daddy Krypton.' -ForegroundColor Green",
                 loginInvocation
             );
         }
@@ -1857,15 +1876,17 @@ function buildCliSetupScript({ provider, action = 'install', resolvedPath = '', 
         lines.push(
             `echo "=== Installing ${hint.label} ==="`,
             `${hint.installUnix}`,
-            'export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"',
-            'echo "Sign in via your browser, then close this window and return to Cheating Daddy."',
+            'export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"',
+            'echo "Sign in via your browser, then close this window and return to Cheating Daddy Krypton."',
             posixLogin
         );
     } else {
+        // The Node a CLI from nvm needs is beside it, and this shell does not load nvm
+        const folder = safeResolved ? `'${escapePosixSingleQuoted(path.posix.dirname(safeResolved))}':` : '';
         lines.push(
-            'export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"',
+            `export PATH=${folder}"$HOME/.local/bin:/usr/local/bin:$PATH"`,
             `echo "=== Sign in to ${hint.label} ==="`,
-            'echo "Sign in via your browser, then close this window and return to Cheating Daddy."',
+            'echo "Sign in via your browser, then close this window and return to Cheating Daddy Krypton."',
             posixLogin
         );
     }
@@ -1873,27 +1894,36 @@ function buildCliSetupScript({ provider, action = 'install', resolvedPath = '', 
     return lines.join('\n');
 }
 
-function findLinuxTerminalEmulator() {
-    const candidates = ['x-terminal-emulator', 'gnome-terminal', 'konsole', 'xfce4-terminal', 'xterm'];
-    for (const term of candidates) {
-        try {
-            const output = execFileSync('which', [term], {
-                encoding: 'utf8',
-                timeout: 1500,
-                windowsHide: true,
-                stdio: ['ignore', 'pipe', 'ignore'],
-            }).trim();
-            if (output) {
-                return term;
-            }
-        } catch {
-            // Try next candidate
-        }
+// Terminals and what each of them takes before the command to run. The first one installed is used.
+const LINUX_TERMINALS = [
+    // Opens the terminal the desktop is set to use
+    ['xdg-terminal-exec', []],
+    ['ptyxis', ['--new-window', '--']],
+    ['gnome-terminal', ['--']],
+    ['kgx', ['--']],
+    ['konsole', ['-e']],
+    ['xfce4-terminal', ['-x']],
+    ['x-terminal-emulator', ['-e']],
+    ['xterm', ['-e']],
+];
+
+function isCommandInstalled(command) {
+    try {
+        execFileSync('which', [command], { timeout: 1500, stdio: 'ignore' });
+        return true;
+    } catch {
+        return false;
     }
-    return 'xterm';
 }
 
-function buildCliSetupLaunchSpec({ provider, action = 'install', customPath = '', platform = process.platform, resolvedPath = null } = {}) {
+function buildCliSetupLaunchSpec({
+    provider,
+    action = 'install',
+    customPath = '',
+    platform = process.platform,
+    resolvedPath = null,
+    isInstalled = isCommandInstalled,
+} = {}) {
     if (provider !== 'claude' && provider !== 'gemini') {
         throw new Error('Invalid CLI provider');
     }
@@ -1948,45 +1978,29 @@ function buildCliSetupLaunchSpec({ provider, action = 'install', customPath = ''
         };
     }
 
-    if (platform === 'darwin') {
-        return {
-            platform: 'darwin',
-            command: 'open',
-            args: [],
-            script,
-            label,
-            useCommandFile: true,
-            spawnOptions: { detached: true, stdio: 'ignore' },
-        };
-    }
-
     const bashCommand = `${script}; echo; read -n 1 -s -r -p 'Press any key to close...'`;
-    const term = findLinuxTerminalEmulator();
-    const args = term === 'gnome-terminal' ? ['--', 'bash', '-lc', bashCommand] : ['-e', 'bash', '-lc', bashCommand];
+    const terminal = LINUX_TERMINALS.find(([name]) => isInstalled(name));
+    if (!terminal) {
+        const hint = CLI_INSTALL_HINTS[provider];
+        const byHand = action === 'install' ? hint.installUnix : effectiveResolvedPath || hint.loginCommand;
+        throw new Error(`No terminal program was found. Open one yourself and run: ${byHand}`);
+    }
+    const [command, before] = terminal;
 
     return {
         platform: 'linux',
-        command: term,
-        args,
+        command,
+        args: [...before, 'bash', '-lc', bashCommand],
         script,
         label,
         spawnOptions: { detached: true, stdio: 'ignore' },
     };
 }
 
-function launchCliSetup({ provider, action = 'install', customPath = '', platform = process.platform, spawnFn = spawn } = {}) {
+function launchCliSetup({ provider, action = 'install', customPath = '', platform = process.platform, spawnFn = spawn, isInstalled } = {}) {
     try {
-        const spec = buildCliSetupLaunchSpec({ provider, action, customPath, platform });
-        let command = spec.command;
-        let args = spec.args;
-
-        if (spec.useCommandFile) {
-            const scriptFile = path.join(os.tmpdir(), `cd-cli-setup-${provider}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.command`);
-            fs.writeFileSync(scriptFile, `#!/bin/bash\n${spec.script}\n`, { mode: 0o700 });
-            args = [scriptFile];
-        }
-
-        const child = spawnFn(command, args, spec.spawnOptions);
+        const spec = buildCliSetupLaunchSpec({ provider, action, customPath, platform, isInstalled });
+        const child = spawnFn(spec.command, spec.args, spec.spawnOptions);
         if (child && typeof child.on === 'function') {
             child.on('error', err => {
                 console.error(`Failed to launch CLI setup for ${provider}:`, err);
@@ -2025,6 +2039,8 @@ module.exports = {
     isSafeCustomPath,
     resolveCliBinary,
     resolveSpawnSpec,
+    getNvmBinDirs,
+    getNodeBesideEnv,
     quoteCmdArg,
     parseNpmCmdShim,
     buildCliEnv,

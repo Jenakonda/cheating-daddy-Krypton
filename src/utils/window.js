@@ -2,9 +2,13 @@ const { BrowserWindow, globalShortcut, ipcMain, screen, shell } = require('elect
 const path = require('node:path');
 const storage = require('../storage');
 const { isSafeExternalUrl } = require('./external-url');
-const { getDefaultKeybinds: getDefaultKeybindsForPlatform } = require('./keybinds');
+const { getDefaultKeybinds } = require('./keybinds');
+const { getPlatformTraits } = require('./platform');
+const { toggleWindowVisibility, createOverlayPin } = require('./window-behavior');
 
 let mouseEventsIgnored = false;
+
+const platformTraits = getPlatformTraits();
 
 const DEFAULT_MAIN_WINDOW_SIZE = { width: 1100, height: 800 };
 const MIN_WINDOW_SIZE = { width: 700, height: 320 };
@@ -22,7 +26,7 @@ function createWindow(sendToRenderer, geminiSessionRef) {
         frame: false,
         transparent: true,
         hasShadow: false,
-        alwaysOnTop: process.platform === 'win32',
+        alwaysOnTop: platformTraits.alwaysOnTopAlways,
         webPreferences: {
             nodeIntegration: true,
             contextIsolation: false, // TODO: change to true
@@ -34,24 +38,26 @@ function createWindow(sendToRenderer, geminiSessionRef) {
         backgroundColor: '#00000000',
     });
 
+    const overlayPin = createOverlayPin(mainWindow, platformTraits);
+
     const { session, desktopCapturer } = require('electron');
-    session.defaultSession.setDisplayMediaRequestHandler(
-        (request, callback) => {
-            desktopCapturer
-                .getSources({ types: ['screen'] })
-                .then(sources => {
-                    const preferredId = String(storage.getPreferences().selectedDisplayId || '').trim();
-                    const chosen = (preferredId && sources.find(source => String(source.display_id) === preferredId)) || sources[0];
-                    if (!chosen) {
-                        callback({});
-                        return;
-                    }
-                    callback(request.audioRequested === false ? { video: chosen } : { video: chosen, audio: 'loopback' });
-                })
-                .catch(() => callback({}));
-        },
-        process.platform === 'darwin' ? { useSystemPicker: true } : undefined
-    );
+    session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+        // On Wayland the system asks the user which screen to share while the sources are being listed
+        const answered = overlayPin.stepBack();
+        desktopCapturer
+            .getSources({ types: ['screen'] })
+            .finally(answered)
+            .then(sources => {
+                const preferredId = String(storage.getPreferences().selectedDisplayId || '').trim();
+                const chosen = (preferredId && sources.find(source => String(source.display_id) === preferredId)) || sources[0];
+                if (!chosen) {
+                    callback({});
+                    return;
+                }
+                callback(request.audioRequested === false ? { video: chosen } : { video: chosen, audio: 'loopback' });
+            })
+            .catch(() => callback({}));
+    });
 
     const notifyDisplaysChanged = () => {
         if (!mainWindow.isDestroyed()) {
@@ -66,26 +72,16 @@ function createWindow(sendToRenderer, geminiSessionRef) {
     });
 
     mainWindow.setContentProtection(true);
-    if (process.platform === 'win32') {
+    if (platformTraits.alwaysOnTopAlways) {
         mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
         mainWindow.setAlwaysOnTop(true, 'screen-saver', 1);
     }
 
-    // Hide from Windows taskbar
-    if (process.platform === 'win32') {
+    if (platformTraits.hideFromTaskbar) {
         try {
             mainWindow.setSkipTaskbar(true);
         } catch (error) {
             console.warn('Could not hide from taskbar:', error.message);
-        }
-    }
-
-    // Hide from Mission Control on macOS
-    if (process.platform === 'darwin') {
-        try {
-            mainWindow.setHiddenInMissionControl(true);
-        } catch (error) {
-            console.warn('Could not hide from Mission Control:', error.message);
         }
     }
 
@@ -125,13 +121,9 @@ function createWindow(sendToRenderer, geminiSessionRef) {
         }, 150);
     });
 
-    setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef);
+    setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef, overlayPin);
 
     return mainWindow;
-}
-
-function getDefaultKeybinds() {
-    return getDefaultKeybindsForPlatform(process.platform === 'darwin');
 }
 
 function registerGlobalShortcut(accelerator, actionName, callback) {
@@ -140,7 +132,7 @@ function registerGlobalShortcut(accelerator, actionName, callback) {
         if (registered) {
             console.log(`Registered ${actionName}: ${accelerator}`);
         } else {
-            console.warn(`Global shortcut ${actionName} (${accelerator}) is already claimed by Windows or another app`);
+            console.warn(`Global shortcut ${actionName} (${accelerator}) is already claimed by the system or another app`);
         }
         return registered;
     } catch (error) {
@@ -206,11 +198,7 @@ function updateGlobalShortcuts(keybinds, mainWindow, sendToRenderer, geminiSessi
         results.toggleVisibility = {
             accelerator: keybinds.toggleVisibility,
             registered: registerGlobalShortcut(keybinds.toggleVisibility, 'toggleVisibility', () => {
-                if (mainWindow.isVisible()) {
-                    mainWindow.hide();
-                } else {
-                    mainWindow.showInactive();
-                }
+                toggleWindowVisibility(mainWindow, platformTraits);
             }),
         };
     }
@@ -250,13 +238,8 @@ function updateGlobalShortcuts(keybinds, mainWindow, sendToRenderer, geminiSessi
             registered: registerGlobalShortcut(keybinds.nextStep, 'nextStep', async () => {
                 console.log('Next step shortcut triggered');
                 try {
-                    // Determine the shortcut key format
-                    const isMac = process.platform === 'darwin';
-                    const shortcutKey = isMac ? 'cmd+enter' : 'ctrl+enter';
-
-                    // Use the new handleShortcut function
                     mainWindow.webContents.executeJavaScript(`
-                        cheatingDaddy.handleShortcut('${shortcutKey}');
+                        cheatingDaddy.handleShortcut('ctrl+enter');
                     `);
                 } catch (error) {
                     console.error('Error handling next step shortcut:', error);
@@ -349,15 +332,12 @@ function updateGlobalShortcuts(keybinds, mainWindow, sendToRenderer, geminiSessi
     return results;
 }
 
-function setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef) {
+function setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef, overlayPin) {
     ipcMain.on('view-changed', (event, view) => {
         if (!mainWindow.isDestroyed()) {
             const isLiveMode = view === 'assistant' || view === 'teleprompter-live';
 
-            if (process.platform !== 'win32') {
-                mainWindow.setAlwaysOnTop(isLiveMode);
-                mainWindow.setVisibleOnAllWorkspaces(isLiveMode, { visibleOnFullScreen: isLiveMode });
-            }
+            overlayPin.setLive(isLiveMode);
 
             if (!isLiveMode) {
                 mainWindow.setIgnoreMouseEvents(false);
@@ -436,11 +416,7 @@ function setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef) {
                 return { success: false, error: 'Window has been destroyed' };
             }
 
-            if (mainWindow.isVisible()) {
-                mainWindow.hide();
-            } else {
-                mainWindow.showInactive();
-            }
+            toggleWindowVisibility(mainWindow, platformTraits);
             return { success: true };
         } catch (error) {
             console.error('Error toggling window visibility:', error);

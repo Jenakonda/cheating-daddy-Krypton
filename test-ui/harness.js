@@ -61,9 +61,16 @@ function isolatedEnvironment(profileDir, source = process.env) {
     return env;
 }
 
+/** The same folder the app itself uses under this fake home (see getConfigDir in src/storage.js). */
+function profileConfigDir(profileDir, platform = process.platform) {
+    return platform === 'win32'
+        ? path.join(profileDir, 'AppData', 'Roaming', 'cheating-daddy-config')
+        : path.join(profileDir, '.config', 'cheating-daddy-config');
+}
+
 /** Writes files into the fake profile before the app starts. Paths are relative to the config folder. */
 function seedConfig(profileDir, files) {
-    const configDir = path.join(profileDir, 'AppData', 'Roaming', 'cheating-daddy-config');
+    const configDir = profileConfigDir(profileDir);
     fs.mkdirSync(configDir, { recursive: true });
     for (const [name, content] of Object.entries(files)) {
         fs.writeFileSync(path.join(configDir, name), typeof content === 'string' ? content : JSON.stringify(content, null, 2));
@@ -71,7 +78,7 @@ function seedConfig(profileDir, files) {
     return configDir;
 }
 
-async function startApp({ seed = null } = {}) {
+async function startApp({ seed = null, env: extraEnv = () => ({}) } = {}) {
     const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-ui-test-'));
     if (seed) seedConfig(profileDir, seed);
     // Without this folder, PowerShell started by the app writes its cache into the project directory
@@ -81,9 +88,14 @@ async function startApp({ seed = null } = {}) {
     const port = await getFreePort();
     const electronPath = require('electron');
     const env = isolatedEnvironment(profileDir);
+    // May put test programs in the profile and return the variables that point to them
+    Object.assign(env, extraEnv(profileDir, env));
 
     const logs = [];
-    const child = spawn(electronPath, ['.', `--remote-debugging-port=${port}`, `--user-data-dir=${path.join(profileDir, 'electron-data')}`], {
+    const args = ['.', `--remote-debugging-port=${port}`, `--user-data-dir=${path.join(profileDir, 'electron-data')}`];
+    // On a Wayland desktop the app would start again as another process, which the test could not close
+    if (process.platform === 'linux') args.push('--ozone-platform=x11');
+    const child = spawn(electronPath, args, {
         cwd: projectRoot,
         env,
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -171,14 +183,15 @@ async function startApp({ seed = null } = {}) {
 
     return {
         evaluate,
+        send,
         screenshot,
         stop,
         waitFor,
         consoleErrors,
         logs,
         profileDir,
-        configDir: path.join(profileDir, 'AppData', 'Roaming', 'cheating-daddy-config'),
+        configDir: profileConfigDir(profileDir),
     };
 }
 
-module.exports = { startApp, waitFor, sleep, isolatedEnvironment };
+module.exports = { startApp, waitFor, sleep, isolatedEnvironment, profileConfigDir };

@@ -1,4 +1,4 @@
-const DEFAULT_REPO = 'Jenakonda/cheating-daddy-Modify';
+const DEFAULT_REPO = 'Jenakonda/cheating-daddy-Krypton';
 
 function parseVersion(value) {
     const match = String(value || '')

@@ -43,7 +43,7 @@ export class MainView extends LitElement {
         _presetOptions: { state: true },
         _geminiKey: { state: true },
         _groqKey: { state: true },
-        _openaiKey: { state: true },
+        _keysProtected: { state: true },
         _geminiLiveModel: { state: true },
         _geminiModel: { state: true },
         _apiContextLimit: { state: true },
@@ -112,7 +112,7 @@ export class MainView extends LitElement {
         this._mode = 'cli';
         this._geminiKey = '';
         this._groqKey = '';
-        this._openaiKey = '';
+        this._keysProtected = true;
         this._geminiLiveModel = 'gemini-3.8-live';
         this._geminiModel = 'gemini-3.8-flash';
         this._apiContextLimit = API_CONTEXT_LIMIT_OPTIONS[0].value;
@@ -183,11 +183,7 @@ export class MainView extends LitElement {
 
     async _loadFromStorage() {
         try {
-            const [config, prefs, creds] = await Promise.all([
-                cheatingDaddy.storage.getConfig(),
-                cheatingDaddy.storage.getPreferences(),
-                cheatingDaddy.storage.getCredentials().catch(() => ({})),
-            ]);
+            const [config, prefs] = await Promise.all([cheatingDaddy.storage.getConfig(), cheatingDaddy.storage.getPreferences()]);
 
             const storedMode = prefs.providerMode || 'cli';
             this._mode = storedMode === 'cloud' ? 'cli' : storedMode;
@@ -199,7 +195,7 @@ export class MainView extends LitElement {
             // Load keys
             this._geminiKey = (await cheatingDaddy.storage.getApiKey().catch(() => '')) || '';
             this._groqKey = (await cheatingDaddy.storage.getGroqApiKey().catch(() => '')) || '';
-            this._openaiKey = creds.openaiKey || '';
+            this._keysProtected = await cheatingDaddy.storage.areKeysProtected().catch(() => true);
             this._backupKeys = {
                 gemini: await cheatingDaddy.storage.getBackupKeys('gemini').catch(() => []),
                 groq: await cheatingDaddy.storage.getBackupKeys('groq').catch(() => []),
@@ -367,8 +363,7 @@ export class MainView extends LitElement {
             }
         }
 
-        const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
-        if ((isMac ? e.metaKey : e.ctrlKey) && e.key === 'Enter') {
+        if (e.ctrlKey && e.key === 'Enter') {
             e.preventDefault();
             this._handleStart();
         }
@@ -512,15 +507,6 @@ export class MainView extends LitElement {
     async _saveDisableGroqThinking(disabled) {
         this._disableGroqThinking = disabled;
         await cheatingDaddy.storage.updateConfig('disableGroqThinking', disabled);
-        this.requestUpdate();
-    }
-
-    async _saveOpenaiKey(val) {
-        this._openaiKey = val;
-        try {
-            const creds = await cheatingDaddy.storage.getCredentials().catch(() => ({}));
-            await cheatingDaddy.storage.setCredentials({ ...creds, openaiKey: val });
-        } catch (e) {}
         this.requestUpdate();
     }
 
@@ -926,26 +912,10 @@ export class MainView extends LitElement {
     // ── Render helpers ──
 
     _renderStartButton() {
-        const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
         const isDownloading = (this._mode === 'local' || this._usesCli()) && this.downloadProgress.active;
         const percentage = this.downloadProgress.percentage;
         const hasPercentage = Number.isFinite(percentage);
 
-        const cmdIcon = html`<svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="3"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-        >
-            <path
-                d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"
-            />
-        </svg>`;
         const ctrlIcon = html`<svg
             xmlns="http://www.w3.org/2000/svg"
             width="12"
@@ -990,7 +960,7 @@ export class MainView extends LitElement {
                 }
                 <span class="btn-label">
                     ${isDownloading ? (hasPercentage ? `${percentage}%` : 'Preparing...') : 'Start Session'}
-                    ${isDownloading ? '' : html`<span class="shortcut-hint">${isMac ? cmdIcon : ctrlIcon}${enterIcon}</span>`}
+                    ${isDownloading ? '' : html`<span class="shortcut-hint">${ctrlIcon}${enterIcon}</span>`}
                 </span>
             </button>
             ${
@@ -1093,8 +1063,17 @@ export class MainView extends LitElement {
         return html` ${this._renderStartError()} ${this._renderStartButton()} ${this._renderApiSections()} `;
     }
 
+    _renderKeyProtectionWarning() {
+        if (this._keysProtected) return '';
+        return html`<div class="config-note" role="alert" data-field="key-protection">
+            No system keyring is available, so API keys are saved without protection: whoever can read your files can read them. Set up or unlock
+            GNOME Keyring or KWallet, restart the app and enter the keys again.
+        </div>`;
+    }
+
     _renderApiSections() {
         return html`
+            ${this._renderKeyProtectionWarning()}
             <details class="config-section">
                 <summary class="config-summary">
                     <span class="config-summary-text">
@@ -2031,7 +2010,7 @@ export class MainView extends LitElement {
         return html`
             <div class="form-wrapper">
                 <div class="title-row">
-                    <div class="page-title">Cheating Daddy</div>
+                    <div class="page-title">Cheating Daddy Krypton</div>
                     ${
                         hasCliHelp
                             ? html`<button class="help-btn" @click=${this._openCliHelp} aria-label="Open CLI setup help">${helpIcon}</button>`
@@ -2135,8 +2114,8 @@ export class MainView extends LitElement {
                         <div class="help-section">
                             <div class="help-section-title">Native local AI</div>
                             <div class="help-section-text">
-                                Cheating Daddy runs llama.cpp and whisper.cpp directly. Everything stays on your computer — no external AI service or
-                                Ollama installation is required.
+                                Cheating Daddy Krypton runs llama.cpp and whisper.cpp directly. Everything stays on your computer — no external AI
+                                service or Ollama installation is required.
                             </div>
                         </div>
 
@@ -2144,7 +2123,7 @@ export class MainView extends LitElement {
                             <div class="help-section-title">Automatic setup</div>
                             <div class="help-section-text">
                                 The correct native runners, selected Whisper model, and language model are downloaded and checksum-verified on first
-                                use. They are stored in the Cheating Daddy config directory.
+                                use. They are stored in the app's config directory.
                             </div>
                         </div>
 

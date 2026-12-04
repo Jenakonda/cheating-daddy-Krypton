@@ -96,8 +96,6 @@ function getConfigDir() {
 
     if (platform === 'win32') {
         configDir = path.join(os.homedir(), 'AppData', 'Roaming', 'cheating-daddy-config');
-    } else if (platform === 'darwin') {
-        configDir = path.join(os.homedir(), 'Library', 'Application Support', 'cheating-daddy-config');
     } else {
         configDir = path.join(os.homedir(), '.config', 'cheating-daddy-config');
     }
@@ -330,9 +328,19 @@ function getCredentials() {
 }
 
 function setCredentials(credentials) {
-    const current = getCredentials();
-    const updated = { ...current, ...credentials };
-    return writeJsonFile(getCredentialsPath(), secretStore.encryptObject(updated));
+    const raw = readJsonFile(getCredentialsPath(), DEFAULT_CREDENTIALS);
+    const { unreadable } = secretStore.decryptObject(raw);
+    const updated = { ...getCredentials(), ...credentials };
+    const stored = secretStore.encryptObject(updated);
+    // A key that cannot be opened now, for example while the keyring is missing, is kept until it is entered again
+    for (const field of unreadable) {
+        if (!(field in credentials)) stored[field] = raw[field];
+    }
+    return writeJsonFile(getCredentialsPath(), stored);
+}
+
+function areKeysProtected() {
+    return secretStore.isProtected();
 }
 
 function getApiKey() {
@@ -695,6 +703,7 @@ module.exports = {
     // Initialization
     initializeStorage,
     setSecretStore,
+    areKeysProtected,
     migrateCredentials,
     getConfigDir,
     getDefaultContextDir,

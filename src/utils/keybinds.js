@@ -62,21 +62,21 @@ const IGNORED_KEYS = new Set([
     'Fn',
 ]);
 
-function getDefaultKeybinds(isMac = false) {
+function getDefaultKeybinds() {
     return {
-        moveUp: isMac ? 'Alt+Up' : 'Ctrl+Up',
-        moveDown: isMac ? 'Alt+Down' : 'Ctrl+Down',
-        moveLeft: isMac ? 'Alt+Left' : 'Ctrl+Left',
-        moveRight: isMac ? 'Alt+Right' : 'Ctrl+Right',
-        toggleVisibility: isMac ? 'Cmd+\\' : 'Ctrl+\\',
-        toggleClickThrough: isMac ? 'Cmd+M' : 'Ctrl+M',
-        toggleMute: isMac ? 'Cmd+Shift+M' : 'Ctrl+Shift+M',
-        nextStep: isMac ? 'Cmd+Enter' : 'Ctrl+Enter',
-        previousResponse: isMac ? 'Cmd+[' : 'Ctrl+[',
-        nextResponse: isMac ? 'Cmd+]' : 'Ctrl+]',
-        scrollUp: isMac ? 'Cmd+Shift+Up' : 'Ctrl+Shift+Up',
-        scrollDown: isMac ? 'Cmd+Shift+Down' : 'Ctrl+Shift+Down',
-        emergencyErase: isMac ? 'Cmd+Shift+E' : 'Ctrl+Shift+E',
+        moveUp: 'Ctrl+Up',
+        moveDown: 'Ctrl+Down',
+        moveLeft: 'Ctrl+Left',
+        moveRight: 'Ctrl+Right',
+        toggleVisibility: 'Ctrl+\\',
+        toggleClickThrough: 'Ctrl+M',
+        toggleMute: 'Ctrl+Shift+M',
+        nextStep: 'Ctrl+Enter',
+        previousResponse: 'Ctrl+[',
+        nextResponse: 'Ctrl+]',
+        scrollUp: 'Ctrl+Shift+Up',
+        scrollDown: 'Ctrl+Shift+Down',
+        emergencyErase: 'Ctrl+Shift+E',
     };
 }
 
@@ -151,7 +151,7 @@ function eventToAccelerator(e) {
 
     const modifiers = [];
     if (e.ctrlKey) modifiers.push('Ctrl');
-    if (e.metaKey) modifiers.push('Cmd');
+    if (e.metaKey) modifiers.push('Super');
     if (e.altKey) modifiers.push('Alt');
     if (e.shiftKey) modifiers.push('Shift');
 

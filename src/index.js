@@ -1,12 +1,39 @@
+const { isSetupEvent, removeOldShortcuts } = require('./utils/old-shortcuts');
+
+// Has to run before the next lines, which end the process when the installer started it
+if (isSetupEvent(process.argv)) {
+    try {
+        const { app, shell } = require('electron');
+        removeOldShortcuts({
+            execPath: process.execPath,
+            desktop: app.getPath('desktop'),
+            startMenu: require('path').join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+            readShortcutLink: file => shell.readShortcutLink(file),
+        });
+    } catch (error) {
+        console.warn('Could not remove old shortcuts:', error.message);
+    }
+}
+
 if (require('electron-squirrel-startup')) {
+    process.exit(0);
+}
+
+const { spawn } = require('child_process');
+const { getX11Relaunch } = require('./utils/window-behavior');
+
+// On a Wayland desktop the overlay needs XWayland, which can only be chosen on the command line
+const x11Relaunch = getX11Relaunch();
+if (x11Relaunch) {
+    spawn(x11Relaunch.command, x11Relaunch.args, { stdio: 'inherit' }).unref();
     process.exit(0);
 }
 
 const fs = require('fs');
 const path = require('path');
-const { app, BrowserWindow, dialog, globalShortcut, shell, ipcMain, safeStorage } = require('electron');
+const { app, clipboard, dialog, globalShortcut, nativeImage, shell, ipcMain, safeStorage } = require('electron');
 const { createWindow, updateGlobalShortcuts } = require('./utils/window');
-const { setupGeminiIpcHandlers, stopMacOSAudioCapture, sendToRenderer } = require('./utils/gemini');
+const { setupGeminiIpcHandlers, sendToRenderer, stopSystemAudio } = require('./utils/gemini');
 const {
     loadContextFolder,
     summarizeContextBundle,
@@ -20,6 +47,7 @@ const storage = require('./storage');
 const { checkForUpdates } = require('./utils/update-check');
 const { isSafeExternalUrl } = require('./utils/external-url');
 const { formatBytes } = require('./utils/data-usage');
+const { writeClipboardText, readClipboardImage } = require('./utils/clipboard');
 
 const MAX_EXPORT_BYTES = 5 * 1024 * 1024;
 
@@ -64,12 +92,6 @@ if (hasSingleInstanceLock) {
             console.warn('History pruning failed:', error.message);
         }
 
-        // Trigger screen recording permission prompt on macOS if not already granted
-        if (process.platform === 'darwin') {
-            const { desktopCapturer } = require('electron');
-            desktopCapturer.getSources({ types: ['screen'] }).catch(() => {});
-        }
-
         createMainWindow();
         setupGeminiIpcHandlers(geminiSessionRef);
         setupStorageIpcHandlers();
@@ -80,26 +102,17 @@ if (hasSingleInstanceLock) {
 }
 
 app.on('window-all-closed', () => {
-    stopMacOSAudioCapture();
-    if (process.platform !== 'darwin') {
-        app.quit();
-    }
+    app.quit();
 });
 
 app.on('before-quit', () => {
-    stopMacOSAudioCapture();
+    stopSystemAudio();
     require('./utils/localai').closeLocalSession();
     require('./utils/cliai').closeCliSession();
 });
 
 app.on('will-quit', () => {
     globalShortcut.unregisterAll();
-});
-
-app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-        createMainWindow();
-    }
 });
 
 function setupStorageIpcHandlers() {
@@ -149,6 +162,15 @@ function setupStorageIpcHandlers() {
             return { success: true };
         } catch (error) {
             console.error('Error setting credentials:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('storage:are-keys-protected', async () => {
+        try {
+            return { success: true, data: storage.areKeysProtected() };
+        } catch (error) {
+            console.error('Error checking the key protection:', error);
             return { success: false, error: error.message };
         }
     });
@@ -426,7 +448,6 @@ function setupGeneralIpcHandlers() {
 
     ipcMain.handle('quit-application', async event => {
         try {
-            stopMacOSAudioCapture();
             app.quit();
             return { success: true };
         } catch (error) {
@@ -476,6 +497,24 @@ function setupGeneralIpcHandlers() {
         } catch (error) {
             console.error('Error exporting session:', error);
             return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('clipboard:write-text', async (event, text) => {
+        try {
+            return { success: await writeClipboardText(clipboard, text) };
+        } catch (error) {
+            console.warn('Clipboard write failed:', error.message);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('clipboard:read-image', async () => {
+        try {
+            return { success: true, data: await readClipboardImage(clipboard, nativeImage) };
+        } catch (error) {
+            console.warn('Clipboard image read failed:', error.message);
+            return { success: false, data: null, error: error.message };
         }
     });
 

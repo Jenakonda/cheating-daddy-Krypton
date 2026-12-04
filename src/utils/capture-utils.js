@@ -140,8 +140,34 @@ function capturesSystemAudio(audioMode) {
     return audioMode !== 'mic_only';
 }
 
+/** Whether the chosen audio input includes the user's own microphone. */
+function capturesMicrophone(audioMode) {
+    return audioMode === 'mic_only' || audioMode === 'both';
+}
+
+/** What to ask getDisplayMedia for: the screen, and the computer's sound when a sample rate for it is given. */
+function displayConstraints(systemAudioRate = null) {
+    return {
+        video: { frameRate: 1, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        // The processing meant for a voice would distort the sound the computer plays
+        audio: systemAudioRate
+            ? { sampleRate: systemAudioRate, channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+            : false,
+    };
+}
+
+function microphoneConstraints(sampleRate) {
+    return {
+        audio: { sampleRate, channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: false,
+    };
+}
+
 module.exports = {
     capturesSystemAudio,
+    capturesMicrophone,
+    displayConstraints,
+    microphoneConstraints,
     MANUAL_SCREENSHOT_LANGUAGE_LABELS,
     QUICK_FOLLOWUP_ACTIONS,
     convertFloat32ToInt16,

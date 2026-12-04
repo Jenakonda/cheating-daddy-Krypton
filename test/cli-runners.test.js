@@ -12,6 +12,8 @@ const {
     buildCliSetupLaunchSpec,
     buildCliSetupScript,
     classifyCliError,
+    getNodeBesideEnv,
+    getNvmBinDirs,
     isAgyBinary,
     launchCliSetup,
     normalizeAgyModel,
@@ -958,10 +960,10 @@ test('buildCliSetupScript builds clean install and login scripts for agy and cla
     assert.ok(agyWinInstall.includes("[System.Environment]::GetEnvironmentVariable('Path', 'User')"));
     assert.ok(agyWinInstall.includes('& agy'));
 
-    const agyDarwinInstall = buildCliSetupScript({ provider: 'gemini', action: 'install', platform: 'darwin' });
-    assert.ok(agyDarwinInstall.includes('curl -fsSL https://antigravity.google/cli/install.sh | bash'));
-    assert.ok(agyDarwinInstall.includes('unset ANTHROPIC_API_KEY'));
-    assert.ok(agyDarwinInstall.includes('agy'));
+    const agyLinuxInstall = buildCliSetupScript({ provider: 'gemini', action: 'install', platform: 'linux' });
+    assert.ok(agyLinuxInstall.includes('curl -fsSL https://antigravity.google/cli/install.sh | bash'));
+    assert.ok(agyLinuxInstall.includes('unset ANTHROPIC_API_KEY'));
+    assert.ok(agyLinuxInstall.includes('agy'));
 
     const agyWinLoginEscaped = buildCliSetupScript({
         provider: 'gemini',
@@ -1023,4 +1025,71 @@ test('launchCliSetup invokes spawnFn with generated spec without launching real 
     const invalidRes = launchCliSetup({ provider: 'unknown', action: 'install', platform: 'win32', spawnFn: mockSpawn });
     assert.equal(invalidRes.success, false);
     assert.match(invalidRes.error, /Invalid CLI provider/);
+});
+
+test('nvm folders are searched from the newest Node, and a CLI there finds the Node beside it', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-nvm-'));
+    try {
+        assert.deepEqual(getNvmBinDirs(home, ''), [], 'no nvm is not an error');
+
+        const versions = path.join(home, '.nvm', 'versions', 'node');
+        for (const version of ['v9.11.2', 'v22.3.0', 'v22.12.0']) {
+            fs.mkdirSync(path.join(versions, version, 'bin'), { recursive: true });
+        }
+        const found = getNvmBinDirs(home, '').map(folder => path.basename(path.dirname(folder)));
+        assert.deepEqual(found, ['v22.12.0', 'v22.3.0', 'v9.11.2']);
+        assert.deepEqual(getNvmBinDirs('/nowhere', path.join(home, '.nvm')), getNvmBinDirs(home, ''), 'NVM_DIR is followed');
+
+        const bin = getNvmBinDirs(home, '')[0];
+        const cli = path.join(bin, 'claude');
+        assert.deepEqual(getNodeBesideEnv(cli, 'linux'), {}, 'nothing to add without a Node beside it');
+        fs.writeFileSync(path.join(bin, 'node'), '');
+        assert.equal(getNodeBesideEnv(cli, 'linux').PATH.split(path.delimiter)[0], bin);
+        assert.deepEqual(getNodeBesideEnv(cli, 'win32'), {});
+    } finally {
+        fs.rmSync(home, { recursive: true, force: true });
+    }
+});
+
+test('on Linux the sign-in opens the first installed terminal, with the folder of the CLI on its PATH', () => {
+    const resolvedPath = "/home/o'neil/.nvm/versions/node/v22.12.0/bin/claude";
+    const spec = (...installed) =>
+        buildCliSetupLaunchSpec({
+            provider: 'claude',
+            action: 'login',
+            platform: 'linux',
+            resolvedPath,
+            isInstalled: name => installed.includes(name),
+        });
+    const opens = (name, ...before) => {
+        const { command, args } = spec(name, 'xterm');
+        assert.deepEqual([command, ...args.slice(0, -1)], [name, ...before, 'bash', '-lc']);
+    };
+
+    opens('xdg-terminal-exec');
+    opens('ptyxis', '--new-window', '--');
+    opens('gnome-terminal', '--');
+    opens('kgx', '--');
+    opens('konsole', '-e');
+    opens('xfce4-terminal', '-x');
+    opens('x-terminal-emulator', '-e');
+    assert.equal(spec('xterm').command, 'xterm');
+    assert.equal(spec('xterm').spawnOptions.detached, true);
+
+    const { script } = spec('xterm');
+    assert.ok(script.includes(`export PATH='/home/o'\\''neil/.nvm/versions/node/v22.12.0/bin':"$HOME/.local/bin`), script);
+});
+
+test('without any terminal on Linux the sign-in says what to run instead of claiming success', () => {
+    let started = false;
+    const result = launchCliSetup({
+        provider: 'claude',
+        action: 'install',
+        platform: 'linux',
+        isInstalled: () => false,
+        spawnFn: () => (started = true),
+    });
+    assert.equal(result.success, false);
+    assert.match(result.error, /No terminal program was found.*claude\.ai\/install\.sh/);
+    assert.equal(started, false);
 });

@@ -1,5 +1,5 @@
 // Encrypts API keys before they are written to disk. The encryption itself is done by Electron's safeStorage
-// (Windows DPAPI, macOS Keychain, Linux keyring) and is injected, so this module can be tested without Electron.
+// (Windows DPAPI, Linux keyring) and is injected, so this module can be tested without Electron.
 //
 // Stored format: a normal string value, or `enc:v1:<base64>` for an encrypted one. Plain values from older
 // versions are still read and are encrypted the next time they are saved.
@@ -19,6 +19,20 @@ function createSecretStore(safeStorage = null) {
             return Boolean(safeStorage && safeStorage.isEncryptionAvailable());
         } catch {
             return false;
+        }
+    }
+
+    /**
+     * False when saved keys can be read by anybody who can read the file. Without a keyring Linux has either no
+     * encryption or the `basic_text` one, whose password is built into Chromium.
+     */
+    function isProtected() {
+        if (!isAvailable()) return false;
+        try {
+            // Only Linux has this method
+            return safeStorage.getSelectedStorageBackend?.() !== 'basic_text';
+        } catch {
+            return true;
         }
     }
 
@@ -86,7 +100,7 @@ function createSecretStore(safeStorage = null) {
         return encrypted;
     }
 
-    return { isAvailable, encryptValue, decryptValue, encryptObject, decryptObject, needsMigration, buildVerifiedMigration };
+    return { isAvailable, isProtected, encryptValue, decryptValue, encryptObject, decryptObject, needsMigration, buildVerifiedMigration };
 }
 
 module.exports = { PREFIX, REMOVED_FIELDS, isEncrypted, createSecretStore };
