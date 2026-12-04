@@ -35,7 +35,21 @@ jobs:
               run: npm ci --ignore-scripts
 
             - name: Run automated tests
-              run: npm test
+              shell: bash
+              run: |
+                  set -o pipefail
+                  node --test --test-reporter=spec test/*.test.js 2>&1 | tee test-output.log
+
+            # The full log needs a GitHub sign-in, the annotation does not
+            - name: Show the failures
+              if: failure()
+              shell: bash
+              run: |
+                  summary=$(sed -n '/failing tests:/,$p' test-output.log | head -c 6000)
+                  [ -n "$summary" ] || summary=$(tail -c 4000 test-output.log)
+                  summary=${summary//'%'/'%25'}
+                  echo "::error::${summary//$'
+'/'%0A'}"
 
     ui-smoke:
         name: UI smoke test (${{ matrix.os }})
@@ -63,11 +77,27 @@ jobs:
 
             - name: Run UI smoke tests
               if: runner.os == 'Windows'
-              run: npm run test:ui
+              shell: bash
+              run: |
+                  set -o pipefail
+                  node --test --test-reporter=spec test-ui/*.test.js 2>&1 | tee test-output.log
 
             # Electron needs a display, and Ubuntu 24.04 blocks the sandbox it uses unless this is allowed
             - name: Run UI smoke tests under a virtual display
               if: runner.os == 'Linux'
+              shell: bash
               run: |
                   sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-                  xvfb-run --auto-servernum npm run test:ui
+                  set -o pipefail
+                  xvfb-run --auto-servernum node --test --test-reporter=spec test-ui/*.test.js 2>&1 | tee test-output.log
+
+            # The full log needs a GitHub sign-in, the annotation does not
+            - name: Show the failures
+              if: failure()
+              shell: bash
+              run: |
+                  summary=$(sed -n '/failing tests:/,$p' test-output.log | head -c 6000)
+                  [ -n "$summary" ] || summary=$(tail -c 4000 test-output.log)
+                  summary=${summary//'%'/'%25'}
+                  echo "::error::${summary//$'
+'/'%0A'}"
