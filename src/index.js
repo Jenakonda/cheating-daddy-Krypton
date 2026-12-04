@@ -149,6 +149,15 @@ function setupStorageIpcHandlers() {
         }
     });
 
+    ipcMain.handle('storage:are-keys-protected', async () => {
+        try {
+            return { success: true, data: storage.areKeysProtected() };
+        } catch (error) {
+            console.error('Error checking the key protection:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
     ipcMain.handle('storage:get-api-key', async () => {
         try {
             return { success: true, data: storage.getApiKey() };

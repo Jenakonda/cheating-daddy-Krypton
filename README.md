@@ -184,6 +184,8 @@ npm start
 
 - `npm install` needs npm 10 or newer. With an older one, run `npx --yes npm@11 install` and then `node node_modules/electron/install.js`.
 - Install the sound recorder and the library of the local programs: `sudo apt install pulseaudio-utils libgomp1`.
+- API keys need a keyring (GNOME Keyring or KWallet) to be protected. Without one the app says so beside the key fields.
+- `claude`, `agy` and `gemini` are found on the `PATH`, in their usual folders and in Node versions installed with nvm, also when the app is started from the desktop menu. A CLI somewhere else can be set under **Custom CLI Executable Paths**. **Sign In** opens your terminal program.
 - If launching fails with `SUID sandbox helper binary was found, but is not configured correctly` (Ubuntu 23.10 and newer), run this in the project folder, and again after Electron is updated:
 
     ```bash
@@ -276,7 +278,7 @@ Preferences, credentials, session history, teleprompter scripts, downloaded bina
 | **Windows** | `%APPDATA%\cheating-daddy-config` |
 | **Linux**   | `~/.config/cheating-daddy-config` |
 
-API keys, including backup keys, are stored encrypted with your operating system (Windows DPAPI, Linux keyring) when it is available. If a settings file is damaged, it is kept with `.damaged-<time>` added to its name and replaced with defaults; nothing else is deleted. History and diagnostic logs are **not** encrypted. The logs contain recognised speech and answers (for Gemini Live also the received messages with reply audio); clear them under **Settings → Data and storage**. Automatic deletion applies to history only. Nothing personal is ever committed to this repository. Local mode keeps transcription and the language model entirely on-device.
+API keys, including backup keys, are stored encrypted with your operating system (Windows DPAPI, Linux keyring) when it is available. Without it they can be read by anybody who can read your files, and the app warns beside the key fields. If a settings file is damaged, it is kept with `.damaged-<time>` added to its name and replaced with defaults; nothing else is deleted. History and diagnostic logs are **not** encrypted. The logs contain recognised speech and answers (for Gemini Live also the received messages with reply audio); clear them under **Settings → Data and storage**. Automatic deletion applies to history only. Nothing personal is ever committed to this repository. Local mode keeps transcription and the language model entirely on-device.
 
 <br />
 

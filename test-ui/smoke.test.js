@@ -339,6 +339,16 @@ test('the mode switch offers a mixed mode and backup keys are saved encrypted', 
             });
         }
 
+        // The key fields warn when the system cannot protect what is typed into them
+        const warning = find('[data-field="key-protection"]');
+        await app.evaluate(`${find('[data-mode="byok"]')}.click()`);
+        await waitFor(() => app.evaluate(`!!${find('[data-backups="gemini"]')}`), { label: 'the key fields' });
+        assert.equal(await app.evaluate(`!!${warning}`), !(await app.evaluate('cheatingDaddy.storage.areKeysProtected()')));
+        for (const protectedKeys of [false, true]) {
+            await app.evaluate(`(() => { const mv = ${view}; mv._keysProtected = ${protectedKeys}; return mv.updateComplete; })()`);
+            assert.equal(await app.evaluate(`!!${warning}`), !protectedKeys);
+        }
+
         // Two answers arriving at once stay apart
         const responses = await app.evaluate(`(() => {
             const a = ${APP};

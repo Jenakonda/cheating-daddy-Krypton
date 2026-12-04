@@ -24,6 +24,10 @@ const storage = {
     async setCredentials(credentials) {
         return ipcRenderer.invoke('storage:set-credentials', credentials);
     },
+    async areKeysProtected() {
+        const result = await ipcRenderer.invoke('storage:are-keys-protected');
+        return result.success ? result.data : true;
+    },
     async getApiKey() {
         const result = await ipcRenderer.invoke('storage:get-api-key');
         return result.success ? result.data : '';

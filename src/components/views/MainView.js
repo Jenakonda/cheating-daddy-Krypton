@@ -43,7 +43,7 @@ export class MainView extends LitElement {
         _presetOptions: { state: true },
         _geminiKey: { state: true },
         _groqKey: { state: true },
-        _openaiKey: { state: true },
+        _keysProtected: { state: true },
         _geminiLiveModel: { state: true },
         _geminiModel: { state: true },
         _apiContextLimit: { state: true },
@@ -112,7 +112,7 @@ export class MainView extends LitElement {
         this._mode = 'cli';
         this._geminiKey = '';
         this._groqKey = '';
-        this._openaiKey = '';
+        this._keysProtected = true;
         this._geminiLiveModel = 'gemini-3.8-live';
         this._geminiModel = 'gemini-3.8-flash';
         this._apiContextLimit = API_CONTEXT_LIMIT_OPTIONS[0].value;
@@ -183,11 +183,7 @@ export class MainView extends LitElement {
 
     async _loadFromStorage() {
         try {
-            const [config, prefs, creds] = await Promise.all([
-                cheatingDaddy.storage.getConfig(),
-                cheatingDaddy.storage.getPreferences(),
-                cheatingDaddy.storage.getCredentials().catch(() => ({})),
-            ]);
+            const [config, prefs] = await Promise.all([cheatingDaddy.storage.getConfig(), cheatingDaddy.storage.getPreferences()]);
 
             const storedMode = prefs.providerMode || 'cli';
             this._mode = storedMode === 'cloud' ? 'cli' : storedMode;
@@ -199,7 +195,7 @@ export class MainView extends LitElement {
             // Load keys
             this._geminiKey = (await cheatingDaddy.storage.getApiKey().catch(() => '')) || '';
             this._groqKey = (await cheatingDaddy.storage.getGroqApiKey().catch(() => '')) || '';
-            this._openaiKey = creds.openaiKey || '';
+            this._keysProtected = await cheatingDaddy.storage.areKeysProtected().catch(() => true);
             this._backupKeys = {
                 gemini: await cheatingDaddy.storage.getBackupKeys('gemini').catch(() => []),
                 groq: await cheatingDaddy.storage.getBackupKeys('groq').catch(() => []),
@@ -511,15 +507,6 @@ export class MainView extends LitElement {
     async _saveDisableGroqThinking(disabled) {
         this._disableGroqThinking = disabled;
         await cheatingDaddy.storage.updateConfig('disableGroqThinking', disabled);
-        this.requestUpdate();
-    }
-
-    async _saveOpenaiKey(val) {
-        this._openaiKey = val;
-        try {
-            const creds = await cheatingDaddy.storage.getCredentials().catch(() => ({}));
-            await cheatingDaddy.storage.setCredentials({ ...creds, openaiKey: val });
-        } catch (e) {}
         this.requestUpdate();
     }
 
@@ -1076,8 +1063,17 @@ export class MainView extends LitElement {
         return html` ${this._renderStartError()} ${this._renderStartButton()} ${this._renderApiSections()} `;
     }
 
+    _renderKeyProtectionWarning() {
+        if (this._keysProtected) return '';
+        return html`<div class="config-note" role="alert" data-field="key-protection">
+            No system keyring is available, so API keys are saved without protection: whoever can read your files can read them. Set up or unlock
+            GNOME Keyring or KWallet, restart the app and enter the keys again.
+        </div>`;
+    }
+
     _renderApiSections() {
         return html`
+            ${this._renderKeyProtectionWarning()}
             <details class="config-section">
                 <summary class="config-summary">
                     <span class="config-summary-text">
