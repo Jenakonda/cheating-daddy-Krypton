@@ -1,0 +1,59 @@
+# Runs the real local AI programs. Downloads about 1.2 GB, so only when the code that fetches them changes.
+name: Local AI
+
+on:
+    push:
+        branches: [master, Refactoring]
+        paths:
+            - src/utils/native-ai-runtime.js
+            - src/utils/whisper-stt.js
+            - test-native/**
+            - .github/workflows/local-ai.yml
+    pull_request:
+        paths:
+            - src/utils/native-ai-runtime.js
+            - src/utils/whisper-stt.js
+            - test-native/**
+            - .github/workflows/local-ai.yml
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    run:
+        name: Local AI (${{ matrix.os }})
+        runs-on: ${{ matrix.os }}
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [windows-latest, ubuntu-latest]
+        timeout-minutes: 30
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v4
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+
+            - name: Install dependencies
+              run: npm ci --ignore-scripts
+
+            - name: Run the local AI programs
+              shell: bash
+              run: |
+                  set -o pipefail
+                  node --test --test-reporter=spec test-native/*.test.js 2>&1 | tee test-output.log
+
+            # The full log needs a GitHub sign-in, the annotation does not
+            - name: Show the failures
+              if: failure()
+              shell: bash
+              run: |
+                  summary=$(sed -n '/failing tests:/,$p' test-output.log | head -c 6000)
+                  [ -n "$summary" ] || summary=$(tail -c 4000 test-output.log)
+                  summary=${summary//'%'/'%25'}
+                  echo "::error::${summary//$'\n'/'%0A'}"

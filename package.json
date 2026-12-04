@@ -12,7 +12,8 @@
         "publish": "electron-forge publish",
         "test": "node --test test/*.test.js",
         "lint": "echo \"No linting configured\"",
-        "test:ui": "node --test test-ui/*.test.js"
+        "test:ui": "node --test test-ui/*.test.js",
+        "test:native": "node --test test-native/*.test.js"
     },
     "keywords": [
         "cheating daddy",

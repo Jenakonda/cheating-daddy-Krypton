@@ -5,7 +5,7 @@ module.exports = {
     packagerConfig: {
         asar: true,
         // docs holds the README pictures and animations, which the app does not use
-        ignore: [/^\/docs(\/|$)/, /^\/test(\/|$)/, /^\/scripts(\/|$)/, /^\/\.github(\/|$)/, /^\/Start-Silent\.vbs$/],
+        ignore: [/^\/docs(\/|$)/, /^\/test(-ui|-native)?(\/|$)/, /^\/scripts(\/|$)/, /^\/\.github(\/|$)/, /^\/Start-Silent\.vbs$/],
         name: 'Cheating Daddy',
         icon: 'src/assets/logo',
     },

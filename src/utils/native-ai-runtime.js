@@ -8,6 +8,19 @@ const { pipeline } = require('stream/promises');
 const { getConfigDir } = require('../storage');
 
 const RELEASE_BASE_URL = 'https://github.com/sohzm/cheating-daddy/releases/download/v0.7.0';
+const LLAMA_CPP_URL = 'https://github.com/ggml-org/llama.cpp/releases/download/b12584';
+const WHISPER_CPP_URL = 'https://github.com/ggml-org/whisper.cpp/releases/download/b5907';
+
+// A release built from an official Linux archive. The program is looked up by name inside the unpacked folders.
+function linuxArchive(baseUrl, archiveFilename, localName, executableName, sha256) {
+    return {
+        archiveFilename: `${localName}.tar.gz`,
+        archiveUrl: `${baseUrl}/${archiveFilename}`,
+        sha256,
+        extractDir: localName,
+        executableName,
+    };
+}
 
 const BINARY_RELEASES = {
     win32: {
@@ -29,6 +42,34 @@ const BINARY_RELEASES = {
                     dllName: 'ggml-vulkan.dll',
                 },
             },
+        },
+    },
+    linux: {
+        x64: {
+            llama: {
+                ...linuxArchive(
+                    LLAMA_CPP_URL,
+                    'llama-b12584-bin-ubuntu-x64.tar.gz',
+                    'llama-b12584-ubuntu-x64',
+                    'llama-server',
+                    'b1641ca8376fbfa5c339d409e63a6fc2bef2b4e8e18509747eda02ae0ccf5c82'
+                ),
+                // Used instead of the CPU build when the system has the Vulkan loader
+                vulkanBuild: linuxArchive(
+                    LLAMA_CPP_URL,
+                    'llama-b12584-bin-ubuntu-vulkan-x64.tar.gz',
+                    'llama-b12584-ubuntu-vulkan-x64',
+                    'llama-server',
+                    'd46125120ea523bce4506e2b8d57637af2cd43705037903cf28ae1d239de76e9'
+                ),
+            },
+            whisper: linuxArchive(
+                WHISPER_CPP_URL,
+                'whisper-bin-ubuntu-x64.tar.gz',
+                'whisper-b5907-ubuntu-x64',
+                'whisper-server',
+                'a6199027fe5b4239c84171d2bca4c0ff44ec86a515494d5a39b237b212d429bd'
+            ),
         },
     },
 };
@@ -81,12 +122,18 @@ const WHISPER_MODELS = {
     },
 };
 
-function getPlatformReleases() {
-    const platformReleases = BINARY_RELEASES[process.platform]?.[process.arch];
+function getPlatformReleases(platform = process.platform, arch = process.arch) {
+    const platformReleases = BINARY_RELEASES[platform]?.[arch];
     if (!platformReleases) {
-        throw new Error(`Local AI is not available for ${process.platform}/${process.arch}`);
+        throw new Error(`Local AI is not available for ${platform}/${arch}`);
     }
     return platformReleases;
+}
+
+/** The download for `type` ('llama' or 'whisper') on this system. */
+function getBinaryRelease(type, { platform = process.platform, arch = process.arch, vulkan = hasVulkanRuntime(platform) } = {}) {
+    const release = getPlatformReleases(platform, arch)[type];
+    return vulkan && release.vulkanBuild ? release.vulkanBuild : release;
 }
 
 function getBinariesDirectory() {
@@ -173,34 +220,39 @@ async function installVerifiedFile({ url, destinationPath, sha256, executable, o
     return destinationPath;
 }
 
-async function extractZipArchive(zipPath, destinationDir, signal) {
-    fs.mkdirSync(destinationDir, { recursive: true });
-    await new Promise((resolve, reject) => {
-        execFile(
-            'powershell.exe',
-            ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive -LiteralPath $env:CD_ZIP_SRC -DestinationPath $env:CD_ZIP_DST -Force'],
-            {
-                env: {
-                    ...process.env,
-                    CD_ZIP_SRC: zipPath,
-                    CD_ZIP_DST: destinationDir,
-                },
-                windowsHide: true,
-                signal,
-            },
-            error => {
-                if (error) {
-                    reject(error);
-                    return;
-                }
-                resolve();
+function runExtractor(command, args, options) {
+    return new Promise((resolve, reject) => {
+        execFile(command, args, { windowsHide: true, ...options }, error => {
+            if (error) {
+                reject(error);
+                return;
             }
-        );
+            resolve();
+        });
     });
 }
 
-function hasVulkanRuntime() {
-    return process.platform === 'win32' && fs.existsSync(path.join(process.env.WINDIR || 'C:\\Windows', 'System32', 'vulkan-1.dll'));
+async function extractArchive(archivePath, destinationDir, signal) {
+    fs.mkdirSync(destinationDir, { recursive: true });
+    if (archivePath.endsWith('.tar.gz')) {
+        await runExtractor('tar', ['-xzf', archivePath, '-C', destinationDir], { signal });
+        return;
+    }
+
+    await runExtractor(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive -LiteralPath $env:CD_ZIP_SRC -DestinationPath $env:CD_ZIP_DST -Force'],
+        { env: { ...process.env, CD_ZIP_SRC: archivePath, CD_ZIP_DST: destinationDir }, signal }
+    );
+}
+
+const LINUX_VULKAN_LOADERS = ['/usr/lib/x86_64-linux-gnu/libvulkan.so.1', '/usr/lib64/libvulkan.so.1', '/usr/lib/libvulkan.so.1'];
+
+function hasVulkanRuntime(platform = process.platform) {
+    if (platform === 'win32') {
+        return fs.existsSync(path.join(process.env.WINDIR || 'C:\\Windows', 'System32', 'vulkan-1.dll'));
+    }
+    return platform === 'linux' && LINUX_VULKAN_LOADERS.some(loader => fs.existsSync(loader));
 }
 
 function findFileRecursive(rootDir, filename) {
@@ -247,7 +299,7 @@ async function ensureVulkanBackendAddon(releaseDir, vulkanAddon, onProgress, sig
             signal,
         });
 
-        await extractZipArchive(archivePath, tempExtractDir, signal);
+        await extractArchive(archivePath, tempExtractDir, signal);
         const foundDllPath = findFileRecursive(tempExtractDir, vulkanAddon.dllName);
         if (!foundDllPath) {
             throw new Error(`Vulkan addon archive did not contain ${vulkanAddon.dllName}`);
@@ -270,14 +322,20 @@ async function ensureVulkanBackendAddon(releaseDir, vulkanAddon, onProgress, sig
     }
 }
 
-async function ensureNativeBinary(type, onProgress, signal) {
-    const release = getPlatformReleases()[type];
+async function ensureNativeBinary(type, onProgress, signal, options) {
+    const release = getBinaryRelease(type, options);
     if (release.archiveUrl) {
         const extractDir = path.join(getBinariesDirectory(), release.extractDir);
-        const executablePath = path.join(extractDir, release.executableRelativePath);
+        const findExecutable = () => {
+            if (release.executableName) {
+                return findFileRecursive(extractDir, release.executableName);
+            }
+            const expectedPath = path.join(extractDir, release.executableRelativePath);
+            return fs.existsSync(expectedPath) ? expectedPath : null;
+        };
         const markerPath = path.join(extractDir, '.verified-sha256');
-        const alreadyInstalled =
-            fs.existsSync(executablePath) && fs.existsSync(markerPath) && fs.readFileSync(markerPath, 'utf8').trim() === release.sha256;
+        let executablePath = findExecutable();
+        const alreadyInstalled = executablePath && fs.existsSync(markerPath) && fs.readFileSync(markerPath, 'utf8').trim() === release.sha256;
 
         if (!alreadyInstalled) {
             const archivePath = path.join(getBinariesDirectory(), release.archiveFilename);
@@ -291,10 +349,11 @@ async function ensureNativeBinary(type, onProgress, signal) {
             });
 
             fs.rmSync(extractDir, { recursive: true, force: true });
-            await extractZipArchive(archivePath, extractDir, signal);
+            await extractArchive(archivePath, extractDir, signal);
 
-            if (!fs.existsSync(executablePath)) {
-                throw new Error(`Extracted archive did not contain ${release.executableRelativePath}`);
+            executablePath = findExecutable();
+            if (!executablePath) {
+                throw new Error(`Extracted archive did not contain ${release.executableName || release.executableRelativePath}`);
             }
 
             fs.writeFileSync(markerPath, release.sha256, 'utf8');
@@ -490,10 +549,19 @@ function attachProcessLogging(childProcess, name) {
     });
 }
 
+// Linux does not search a program's own folder for the libraries that ship with it
+function nativeEnvironment(executablePath, baseEnvironment, platform = process.platform) {
+    if (platform !== 'linux') {
+        return baseEnvironment;
+    }
+    const searchPath = [path.dirname(executablePath), baseEnvironment.LD_LIBRARY_PATH].filter(Boolean).join(':');
+    return { ...baseEnvironment, LD_LIBRARY_PATH: searchPath };
+}
+
 function startNativeServer({ executablePath, arguments: serverArguments, name, environment = {} }) {
     const childProcess = spawn(executablePath, serverArguments, {
         cwd: path.dirname(executablePath),
-        env: { ...process.env, ...environment },
+        env: nativeEnvironment(executablePath, { ...process.env, ...environment }),
         stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
     });
@@ -535,6 +603,8 @@ function stopNativeServer(childProcess) {
 
 module.exports = {
     WHISPER_MODELS,
+    getBinaryRelease,
+    nativeEnvironment,
     hasVulkanRuntime,
     ensureNativeBinary,
     ensureLlamaModel,
