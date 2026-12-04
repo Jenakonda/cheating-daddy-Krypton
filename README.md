@@ -162,7 +162,7 @@ Change the whole mood in **Settings → Appearance**: pick a theme and set how s
 
 <br />
 
-Ready-made downloads are built for Windows only. Linux support is in progress: the app can be run from source, but local speech recognition and Local mode do not work there yet, and system audio capture is untested. macOS is not supported.
+Ready-made downloads are built for Windows only. Linux support is in progress: the app can be run from source on x64, including local speech recognition and Local mode, but system audio capture is untested. macOS is not supported.
 
 **Prerequisites:** [Node.js](https://nodejs.org/) v22.12+ and, for CLI mode, at least one subscription CLI:
 
@@ -222,7 +222,7 @@ npm start
 
 ## Offline voice transcription
 
-Verified `whisper.cpp` binaries and quantized models (`small-q5_1`, `base-q5_1`, `large-v3-turbo-q5_0`, …) are downloaded automatically when you start your first session. Vulkan GPU acceleration is enabled on supported Windows GPUs and falls back to CPU (`-ng`) if GPU initialization fails.
+Verified `whisper.cpp` binaries and quantized models (`small-q5_1`, `base-q5_1`, `large-v3-turbo-q5_0`, …) are downloaded automatically when you start your first session. Vulkan GPU acceleration is enabled on supported Windows GPUs and falls back to CPU (`-ng`) if GPU initialization fails. On Linux the local programs need the system library `libgomp1` (usually already installed) and speech recognition runs on the CPU; the language model of Local mode uses the GPU when the Vulkan loader (`libvulkan.so.1`) is installed.
 
 | Audio input mode        | Captures                                                                                                                                                                  |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

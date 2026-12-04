@@ -14,6 +14,7 @@ npm install
 npm start          # console-less launch
 npm run start:dev  # launch with terminal logs
 npm test           # automated tests (node:test)
+npm run test:native # real whisper.cpp and llama.cpp, downloads about 1.2 GB (CI runs it when that code changes)
 ```
 
 ## Project layout
@@ -26,7 +27,8 @@ npm test           # automated tests (node:test)
 - `src/components/` – UI built with [Lit](https://lit.dev) web components (ES modules). Large views keep
   option lists and styles in a `main/` folder next to the view.
 - `src/assets/` – vendored libraries (Lit, marked, highlight.js, DOMPurify) and icons.
-- `test/` – tests. `docs/screenshots/` – README images.
+- `test/` – tests. `test-ui/` – checks of the running app. `test-native/` – checks with the downloaded AI programs.
+  `docs/screenshots/` – README images.
 
 ## Style
 

@@ -222,7 +222,8 @@ async function installVerifiedFile({ url, destinationPath, sha256, executable, o
 
 function runExtractor(command, args, options) {
     return new Promise((resolve, reject) => {
-        execFile(command, args, { windowsHide: true, ...options }, error => {
+        // execFile accepts an AbortSignal or nothing, but not null, which callers without a signal pass
+        execFile(command, args, { windowsHide: true, ...options, signal: options.signal || undefined }, error => {
             if (error) {
                 reject(error);
                 return;
@@ -567,6 +568,13 @@ function startNativeServer({ executablePath, arguments: serverArguments, name, e
     });
 
     attachProcessLogging(childProcess, name);
+    // Linux reports a missing system library only on stderr and with exit code 127
+    childProcess.stderr.on('data', data => {
+        const missing = /error while loading shared libraries: ([^:\s]+)/.exec(String(data));
+        if (missing) {
+            childProcess.missingLibrary = missing[1];
+        }
+    });
     return childProcess;
 }
 
@@ -575,6 +583,9 @@ async function waitForServer(url, childProcess, timeoutMs) {
 
     while (Date.now() - startedAt < timeoutMs) {
         if (childProcess.exitCode !== null) {
+            if (childProcess.missingLibrary) {
+                throw new Error(`The system library ${childProcess.missingLibrary} is missing. Install it and try again.`);
+            }
             throw new Error(`Native server exited with code ${childProcess.exitCode}`);
         }
 
@@ -604,6 +615,7 @@ function stopNativeServer(childProcess) {
 module.exports = {
     WHISPER_MODELS,
     getBinaryRelease,
+    extractArchive,
     nativeEnvironment,
     hasVulkanRuntime,
     ensureNativeBinary,
