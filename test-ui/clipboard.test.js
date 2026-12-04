@@ -11,7 +11,8 @@ test('text is copied and a copied picture is read back as a JPEG', { timeout: 12
     const app = await startApp({ seed: { 'config.json': { configVersion: 1, onboarded: true, layout: 'normal' } } });
     try {
         await waitFor(() => app.evaluate('!!(window.cheatingDaddy && window.cheatingDaddy.copyText)'), { label: 'the renderer API' });
-        await app.evaluate('window.focus()');
+        // A virtual display has no window manager, and the page may write a picture only while it has the focus
+        await app.send('Emulation.setFocusEmulationEnabled', { enabled: true });
 
         assert.equal(await app.evaluate(`cheatingDaddy.copyText('Copied answer: Привіт')`), true);
         assert.equal(await app.evaluate('navigator.clipboard.readText()'), 'Copied answer: Привіт');

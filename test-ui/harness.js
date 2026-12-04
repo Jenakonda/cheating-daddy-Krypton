@@ -178,6 +178,7 @@ async function startApp({ seed = null } = {}) {
 
     return {
         evaluate,
+        send,
         screenshot,
         stop,
         waitFor,
