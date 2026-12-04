@@ -4,28 +4,10 @@ const { FuseV1Options, FuseVersion } = require('@electron/fuses');
 module.exports = {
     packagerConfig: {
         asar: true,
-        extraResource: ['./src/assets/SystemAudioDump'],
         // docs holds the README pictures and animations, which the app does not use
         ignore: [/^\/docs(\/|$)/, /^\/test(\/|$)/, /^\/scripts(\/|$)/, /^\/\.github(\/|$)/, /^\/Start-Silent\.vbs$/],
         name: 'Cheating Daddy',
         icon: 'src/assets/logo',
-        // use `security find-identity -v -p codesigning` to find your identity
-        // for macos signing
-        // also fuck apple
-        // osxSign: {
-        //    identity: '<paste your identity here>',
-        //   optionsForFile: (filePath) => {
-        //       return {
-        //           entitlements: 'entitlements.plist',
-        //       };
-        //   },
-        // },
-        // notarize if off cuz i ran this for 6 hours and it still didnt finish
-        // osxNotarize: {
-        //    appleId: 'your apple id',
-        //    appleIdPassword: 'app specific password',
-        //    teamId: 'your team id',
-        // },
     },
     rebuildConfig: {},
     makers: [
@@ -43,11 +25,7 @@ module.exports = {
         },
         {
             name: '@electron-forge/maker-zip',
-            platforms: ['win32', 'darwin'],
-        },
-        {
-            name: '@electron-forge/maker-dmg',
-            platforms: ['darwin'],
+            platforms: ['win32'],
         },
         {
             name: '@reforged/maker-appimage',

@@ -4,9 +4,9 @@ if (require('electron-squirrel-startup')) {
 
 const fs = require('fs');
 const path = require('path');
-const { app, BrowserWindow, dialog, globalShortcut, shell, ipcMain, safeStorage } = require('electron');
+const { app, dialog, globalShortcut, shell, ipcMain, safeStorage } = require('electron');
 const { createWindow, updateGlobalShortcuts } = require('./utils/window');
-const { setupGeminiIpcHandlers, stopMacOSAudioCapture, sendToRenderer } = require('./utils/gemini');
+const { setupGeminiIpcHandlers, sendToRenderer } = require('./utils/gemini');
 const {
     loadContextFolder,
     summarizeContextBundle,
@@ -64,12 +64,6 @@ if (hasSingleInstanceLock) {
             console.warn('History pruning failed:', error.message);
         }
 
-        // Trigger screen recording permission prompt on macOS if not already granted
-        if (process.platform === 'darwin') {
-            const { desktopCapturer } = require('electron');
-            desktopCapturer.getSources({ types: ['screen'] }).catch(() => {});
-        }
-
         createMainWindow();
         setupGeminiIpcHandlers(geminiSessionRef);
         setupStorageIpcHandlers();
@@ -80,26 +74,16 @@ if (hasSingleInstanceLock) {
 }
 
 app.on('window-all-closed', () => {
-    stopMacOSAudioCapture();
-    if (process.platform !== 'darwin') {
-        app.quit();
-    }
+    app.quit();
 });
 
 app.on('before-quit', () => {
-    stopMacOSAudioCapture();
     require('./utils/localai').closeLocalSession();
     require('./utils/cliai').closeCliSession();
 });
 
 app.on('will-quit', () => {
     globalShortcut.unregisterAll();
-});
-
-app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-        createMainWindow();
-    }
 });
 
 function setupStorageIpcHandlers() {
@@ -426,7 +410,6 @@ function setupGeneralIpcHandlers() {
 
     ipcMain.handle('quit-application', async event => {
         try {
-            stopMacOSAudioCapture();
             app.quit();
             return { success: true };
         } catch (error) {

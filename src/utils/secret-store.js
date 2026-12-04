@@ -1,5 +1,5 @@
 // Encrypts API keys before they are written to disk. The encryption itself is done by Electron's safeStorage
-// (Windows DPAPI, macOS Keychain, Linux keyring) and is injected, so this module can be tested without Electron.
+// (Windows DPAPI, Linux keyring) and is injected, so this module can be tested without Electron.
 //
 // Stored format: a normal string value, or `enc:v1:<base64>` for an encrypted one. Plain values from older
 // versions are still read and are encrypted the next time they are saved.

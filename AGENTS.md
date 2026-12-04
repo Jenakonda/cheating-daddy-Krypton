@@ -4,6 +4,8 @@ This repository is a fork of [`cheating-daddy`](https://github.com/sohzm/cheatin
 It is an Electron app that captures screen and audio and answers with an AI of the user's
 choice (Claude / Gemini CLI, bring-your-own API keys, or fully local models).
 The code is plain JavaScript (no TypeScript, React or bundler) and is packaged with Electron Forge.
+Supported platforms are Windows and, in progress, Linux. macOS is not supported (the last state with it is the tag
+`before-macos-removal`).
 
 ## Getting started
 
@@ -17,7 +19,7 @@ npm test           # automated tests (node:test)
 ## Project layout
 
 - `src/index.js`, `src/storage.js`, `src/utils/` – main process and shared logic (CommonJS).
-  Pure logic (presets, update check, data usage, export, health tracking, Gemini model choice, backup keys, mode routing) lives in small modules here
+  Pure logic (presets, update check, data usage, export, health tracking, Gemini model choice, backup keys, mode routing, reading audio from a recorder process) lives in small modules here
   without Electron imports, so it can be tested in Node.
 - `src/renderer/` – renderer entry (`index.js`, loaded as a classic script by `index.html`) and its modules:
   storage bridge, themes, provider start-up, screen/audio capture, UI helpers. It exposes `window.cheatingDaddy`.

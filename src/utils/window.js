@@ -2,7 +2,7 @@ const { BrowserWindow, globalShortcut, ipcMain, screen, shell } = require('elect
 const path = require('node:path');
 const storage = require('../storage');
 const { isSafeExternalUrl } = require('./external-url');
-const { getDefaultKeybinds: getDefaultKeybindsForPlatform } = require('./keybinds');
+const { getDefaultKeybinds } = require('./keybinds');
 
 let mouseEventsIgnored = false;
 
@@ -35,23 +35,20 @@ function createWindow(sendToRenderer, geminiSessionRef) {
     });
 
     const { session, desktopCapturer } = require('electron');
-    session.defaultSession.setDisplayMediaRequestHandler(
-        (request, callback) => {
-            desktopCapturer
-                .getSources({ types: ['screen'] })
-                .then(sources => {
-                    const preferredId = String(storage.getPreferences().selectedDisplayId || '').trim();
-                    const chosen = (preferredId && sources.find(source => String(source.display_id) === preferredId)) || sources[0];
-                    if (!chosen) {
-                        callback({});
-                        return;
-                    }
-                    callback(request.audioRequested === false ? { video: chosen } : { video: chosen, audio: 'loopback' });
-                })
-                .catch(() => callback({}));
-        },
-        process.platform === 'darwin' ? { useSystemPicker: true } : undefined
-    );
+    session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+        desktopCapturer
+            .getSources({ types: ['screen'] })
+            .then(sources => {
+                const preferredId = String(storage.getPreferences().selectedDisplayId || '').trim();
+                const chosen = (preferredId && sources.find(source => String(source.display_id) === preferredId)) || sources[0];
+                if (!chosen) {
+                    callback({});
+                    return;
+                }
+                callback(request.audioRequested === false ? { video: chosen } : { video: chosen, audio: 'loopback' });
+            })
+            .catch(() => callback({}));
+    });
 
     const notifyDisplaysChanged = () => {
         if (!mainWindow.isDestroyed()) {
@@ -77,15 +74,6 @@ function createWindow(sendToRenderer, geminiSessionRef) {
             mainWindow.setSkipTaskbar(true);
         } catch (error) {
             console.warn('Could not hide from taskbar:', error.message);
-        }
-    }
-
-    // Hide from Mission Control on macOS
-    if (process.platform === 'darwin') {
-        try {
-            mainWindow.setHiddenInMissionControl(true);
-        } catch (error) {
-            console.warn('Could not hide from Mission Control:', error.message);
         }
     }
 
@@ -130,17 +118,13 @@ function createWindow(sendToRenderer, geminiSessionRef) {
     return mainWindow;
 }
 
-function getDefaultKeybinds() {
-    return getDefaultKeybindsForPlatform(process.platform === 'darwin');
-}
-
 function registerGlobalShortcut(accelerator, actionName, callback) {
     try {
         const registered = globalShortcut.register(accelerator, callback);
         if (registered) {
             console.log(`Registered ${actionName}: ${accelerator}`);
         } else {
-            console.warn(`Global shortcut ${actionName} (${accelerator}) is already claimed by Windows or another app`);
+            console.warn(`Global shortcut ${actionName} (${accelerator}) is already claimed by the system or another app`);
         }
         return registered;
     } catch (error) {
@@ -250,13 +234,8 @@ function updateGlobalShortcuts(keybinds, mainWindow, sendToRenderer, geminiSessi
             registered: registerGlobalShortcut(keybinds.nextStep, 'nextStep', async () => {
                 console.log('Next step shortcut triggered');
                 try {
-                    // Determine the shortcut key format
-                    const isMac = process.platform === 'darwin';
-                    const shortcutKey = isMac ? 'cmd+enter' : 'ctrl+enter';
-
-                    // Use the new handleShortcut function
                     mainWindow.webContents.executeJavaScript(`
-                        cheatingDaddy.handleShortcut('${shortcutKey}');
+                        cheatingDaddy.handleShortcut('ctrl+enter');
                     `);
                 } catch (error) {
                     console.error('Error handling next step shortcut:', error);

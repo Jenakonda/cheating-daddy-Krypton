@@ -367,8 +367,7 @@ export class MainView extends LitElement {
             }
         }
 
-        const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
-        if ((isMac ? e.metaKey : e.ctrlKey) && e.key === 'Enter') {
+        if (e.ctrlKey && e.key === 'Enter') {
             e.preventDefault();
             this._handleStart();
         }
@@ -926,26 +925,10 @@ export class MainView extends LitElement {
     // ── Render helpers ──
 
     _renderStartButton() {
-        const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
         const isDownloading = (this._mode === 'local' || this._usesCli()) && this.downloadProgress.active;
         const percentage = this.downloadProgress.percentage;
         const hasPercentage = Number.isFinite(percentage);
 
-        const cmdIcon = html`<svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="12"
-            height="12"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="3"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-        >
-            <path
-                d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"
-            />
-        </svg>`;
         const ctrlIcon = html`<svg
             xmlns="http://www.w3.org/2000/svg"
             width="12"
@@ -990,7 +973,7 @@ export class MainView extends LitElement {
                 }
                 <span class="btn-label">
                     ${isDownloading ? (hasPercentage ? `${percentage}%` : 'Preparing...') : 'Start Session'}
-                    ${isDownloading ? '' : html`<span class="shortcut-hint">${isMac ? cmdIcon : ctrlIcon}${enterIcon}</span>`}
+                    ${isDownloading ? '' : html`<span class="shortcut-hint">${ctrlIcon}${enterIcon}</span>`}
                 </span>
             </button>
             ${

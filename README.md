@@ -104,7 +104,7 @@ Open **Teleprompter** in the sidebar, write or paste a speech, and press **Start
 | Slower / faster          | <kbd>←</kbd> / <kbd>→</kbd>                                                                                                                 |
 | From the start / go back | <kbd>Home</kbd> / <kbd>Esc</kbd>                                                                                                            |
 
-The keys with <kbd>Ctrl</kbd> also work while another app is in front; the others need the window to be focused. On macOS use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd>.
+The keys with <kbd>Ctrl</kbd> also work while another app is in front; the others need the window to be focused.
 
 </details>
 
@@ -162,14 +162,14 @@ Change the whole mood in **Settings → Appearance**: pick a theme and set how s
 
 <br />
 
-Ready-made downloads are built for Windows only. macOS can run from source but is not tested in this fork.
+Ready-made downloads are built for Windows only. Linux support is in progress: the app can be run from source, but local speech recognition and Local mode do not work there yet, and system audio capture is untested. macOS is not supported.
 
 **Prerequisites:** [Node.js](https://nodejs.org/) v22+ and, for CLI mode, at least one subscription CLI:
 
 | CLI                                   | Install                                                                                                     |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | **Claude Code** (Claude Pro / Max)    | `irm https://claude.ai/install.ps1 \| iex` or `npm install -g @anthropic-ai/claude-code`, then run `claude` |
-| **Antigravity `agy`** (Google AI Pro) | `irm https://antigravity.google/cli/install.ps1 \| iex`, then run `agy` (macOS: `install.sh`)               |
+| **Antigravity `agy`** (Google AI Pro) | `irm https://antigravity.google/cli/install.ps1 \| iex`, then run `agy` (Linux: `install.sh`)               |
 
 ```bash
 git clone https://github.com/Jenakonda/cheating-daddy-Modify.git
@@ -236,16 +236,16 @@ Verified `whisper.cpp` binaries and quantized models (`small-q5_1`, `base-q5_1`,
 
 All shortcuts are global. To change one, click its field in **Settings** and press the new combination (<kbd>Esc</kbd> cancels). Duplicates, and combinations taken by the system or another app, are flagged under the field. Letters and punctuation are recorded by key position, so recording also works with the Ukrainian layout.
 
-| Action                             | Windows                                                          | macOS                                                         |
-| ---------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------- |
-| Start session / **Analyze screen** | <kbd>Ctrl</kbd> + <kbd>Enter</kbd>                               | <kbd>⌘</kbd> + <kbd>Enter</kbd>                               |
-| Pause / resume listening           | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd>                | <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd>                |
-| Toggle click-through               | <kbd>Ctrl</kbd> + <kbd>M</kbd>                                   | <kbd>⌘</kbd> + <kbd>M</kbd>                                   |
-| Show / hide window                 | <kbd>Ctrl</kbd> + <kbd>\\</kbd>                                  | <kbd>⌘</kbd> + <kbd>\\</kbd>                                  |
-| Previous / next response           | <kbd>Ctrl</kbd> + <kbd>[</kbd> / <kbd>]</kbd>                    | <kbd>⌘</kbd> + <kbd>[</kbd> / <kbd>]</kbd>                    |
-| Scroll response                    | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> | <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> |
-| Move overlay                       | <kbd>Ctrl</kbd> + <kbd>←↑↓→</kbd>                                | <kbd>⌥</kbd> + <kbd>←↑↓→</kbd>                                |
-| Emergency erase & quit             | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd>                | <kbd>⌘</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd>                |
+| Action                             | Keys                                                             |
+| ---------------------------------- | ---------------------------------------------------------------- |
+| Start session / **Analyze screen** | <kbd>Ctrl</kbd> + <kbd>Enter</kbd>                               |
+| Pause / resume listening           | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>M</kbd>                |
+| Toggle click-through               | <kbd>Ctrl</kbd> + <kbd>M</kbd>                                   |
+| Show / hide window                 | <kbd>Ctrl</kbd> + <kbd>\\</kbd>                                  |
+| Previous / next response           | <kbd>Ctrl</kbd> + <kbd>[</kbd> / <kbd>]</kbd>                    |
+| Scroll response                    | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> |
+| Move overlay                       | <kbd>Ctrl</kbd> + <kbd>←↑↓→</kbd>                                |
+| Emergency erase & quit             | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd>                |
 
 <br />
 
@@ -253,12 +253,12 @@ All shortcuts are global. To change one, click its field in **Settings** and pre
 
 Preferences, credentials, session history, teleprompter scripts, downloaded binaries and models, and the default context folder live **outside the repository**, on your machine only:
 
-| OS          | Location                                              |
-| ----------- | ----------------------------------------------------- |
-| **Windows** | `%APPDATA%\cheating-daddy-config`                     |
-| **macOS**   | `~/Library/Application Support/cheating-daddy-config` |
+| OS          | Location                          |
+| ----------- | --------------------------------- |
+| **Windows** | `%APPDATA%\cheating-daddy-config` |
+| **Linux**   | `~/.config/cheating-daddy-config` |
 
-API keys, including backup keys, are stored encrypted with your operating system (Windows DPAPI, macOS Keychain) when it is available. If a settings file is damaged, it is kept with `.damaged-<time>` added to its name and replaced with defaults; nothing else is deleted. History and diagnostic logs are **not** encrypted. The logs contain recognised speech and answers (for Gemini Live also the received messages with reply audio); clear them under **Settings → Data and storage**. Automatic deletion applies to history only. Nothing personal is ever committed to this repository. Local mode keeps transcription and the language model entirely on-device.
+API keys, including backup keys, are stored encrypted with your operating system (Windows DPAPI, Linux keyring) when it is available. If a settings file is damaged, it is kept with `.damaged-<time>` added to its name and replaced with defaults; nothing else is deleted. History and diagnostic logs are **not** encrypted. The logs contain recognised speech and answers (for Gemini Live also the received messages with reply audio); clear them under **Settings → Data and storage**. Automatic deletion applies to history only. Nothing personal is ever committed to this repository. Local mode keeps transcription and the language model entirely on-device.
 
 <br />
 

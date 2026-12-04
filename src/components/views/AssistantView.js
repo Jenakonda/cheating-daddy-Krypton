@@ -670,15 +670,7 @@ export class AssistantView extends LitElement {
     }
 
     _getDefaultScrollKeybinds() {
-        const isMac = Boolean(window.cheatingDaddy?.isMacOS || navigator.platform.includes('Mac'));
-        if (window.cheatingDaddy?.keybinds?.getDefaultKeybinds) {
-            return window.cheatingDaddy.keybinds.getDefaultKeybinds(isMac);
-        }
-        return {
-            nextStep: isMac ? 'Cmd+Enter' : 'Ctrl+Enter',
-            scrollUp: isMac ? 'Cmd+Shift+Up' : 'Ctrl+Shift+Up',
-            scrollDown: isMac ? 'Cmd+Shift+Down' : 'Ctrl+Shift+Down',
-        };
+        return window.cheatingDaddy.keybinds.getDefaultKeybinds();
     }
 
     async _loadScrollKeybinds() {

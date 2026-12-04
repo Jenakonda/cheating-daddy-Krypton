@@ -39,7 +39,6 @@ let offscreenContext = null;
 let currentImageQuality = 'medium'; // Store current image quality for manual screenshots
 
 const isLinux = process.platform === 'linux';
-const isMacOS = process.platform === 'darwin';
 
 // Listen for status updates
 ipcRenderer.on('update-status', (event, status) => {
@@ -61,48 +60,7 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
     const audioMode = getPreferencesCache().audioMode || 'speaker_only';
 
     try {
-        if (isMacOS) {
-            // On macOS, use SystemAudioDump for audio and getDisplayMedia for screen
-            console.log('Starting macOS capture with SystemAudioDump...');
-
-            if (capturesSystemAudio(audioMode)) {
-                const audioResult = await ipcRenderer.invoke('start-macos-audio');
-                if (!audioResult.success) {
-                    throw new Error('Failed to start macOS audio capture: ' + audioResult.error);
-                }
-            }
-
-            // Get screen capture for screenshots
-            mediaStream = await navigator.mediaDevices.getDisplayMedia({
-                video: {
-                    frameRate: 1,
-                    width: { ideal: 1920 },
-                    height: { ideal: 1080 },
-                },
-                audio: false, // Don't use browser audio on macOS
-            });
-
-            console.log('macOS screen capture started - audio handled by SystemAudioDump');
-
-            if (audioMode === 'mic_only' || audioMode === 'both') {
-                try {
-                    micMediaStream = await navigator.mediaDevices.getUserMedia({
-                        audio: {
-                            sampleRate: SAMPLE_RATE,
-                            channelCount: 1,
-                            echoCancellation: true,
-                            noiseSuppression: true,
-                            autoGainControl: true,
-                        },
-                        video: false,
-                    });
-                    console.log('macOS microphone capture started');
-                    setupLinuxMicProcessing(micMediaStream);
-                } catch (micError) {
-                    console.warn('Failed to get microphone access on macOS:', micError);
-                }
-            }
-        } else if (isLinux) {
+        if (isLinux) {
             const captureSystemAudio = capturesSystemAudio(audioMode);
 
             if (captureSystemAudio) {
@@ -615,13 +573,6 @@ function stopCapture() {
         micMediaStream = null;
     }
 
-    // Stop macOS audio capture if running
-    if (isMacOS) {
-        ipcRenderer.invoke('stop-macos-audio').catch(err => {
-            console.error('Error stopping macOS audio:', err);
-        });
-    }
-
     // Clean up hidden elements
     if (hiddenVideo) {
         hiddenVideo.pause();
@@ -787,7 +738,7 @@ ipcRenderer.on('clear-sensitive-data', async () => {
 function handleShortcut(shortcutKey) {
     const currentView = window.cheatingDaddy.getCurrentView();
 
-    if (shortcutKey === 'ctrl+enter' || shortcutKey === 'cmd+enter') {
+    if (shortcutKey === 'ctrl+enter') {
         const root = window.cheatingDaddy.element()?.shadowRoot;
         if (currentView === 'teleprompter') {
             root?.querySelector('teleprompter-view')?.start();
@@ -828,5 +779,4 @@ module.exports = {
     QUICK_FOLLOWUP_ACTIONS,
     buildQuickFollowupPrompt,
     isLinux,
-    isMacOS,
 };

@@ -958,10 +958,10 @@ test('buildCliSetupScript builds clean install and login scripts for agy and cla
     assert.ok(agyWinInstall.includes("[System.Environment]::GetEnvironmentVariable('Path', 'User')"));
     assert.ok(agyWinInstall.includes('& agy'));
 
-    const agyDarwinInstall = buildCliSetupScript({ provider: 'gemini', action: 'install', platform: 'darwin' });
-    assert.ok(agyDarwinInstall.includes('curl -fsSL https://antigravity.google/cli/install.sh | bash'));
-    assert.ok(agyDarwinInstall.includes('unset ANTHROPIC_API_KEY'));
-    assert.ok(agyDarwinInstall.includes('agy'));
+    const agyLinuxInstall = buildCliSetupScript({ provider: 'gemini', action: 'install', platform: 'linux' });
+    assert.ok(agyLinuxInstall.includes('curl -fsSL https://antigravity.google/cli/install.sh | bash'));
+    assert.ok(agyLinuxInstall.includes('unset ANTHROPIC_API_KEY'));
+    assert.ok(agyLinuxInstall.includes('agy'));
 
     const agyWinLoginEscaped = buildCliSetupScript({
         provider: 'gemini',

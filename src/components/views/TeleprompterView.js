@@ -474,7 +474,7 @@ export class TeleprompterView extends LitElement {
     _renderEditor(script) {
         const { MAX_TITLE_LENGTH, MAX_TEXT_LENGTH, spokenWords, readingSeconds, formatClock } = cheatingDaddy.teleprompter.lib;
         const words = spokenWords(script.text);
-        const shortcut = window.cheatingDaddy.isMacOS ? '⌘↵' : 'Ctrl+↵';
+        const shortcut = 'Ctrl+↵';
         return html`
             <div class="editor">
                 <input

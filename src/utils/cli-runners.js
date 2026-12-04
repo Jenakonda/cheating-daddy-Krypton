@@ -93,27 +93,16 @@ function getCandidateBinaryPaths(commandName) {
         return [
             path.join(home, '.local', 'bin', 'claude'),
             path.join(home, '.claude', 'local', 'claude'),
-            '/opt/homebrew/bin/claude',
             '/usr/local/bin/claude',
             path.join(home, '.npm-global', 'bin', 'claude'),
         ];
     }
 
     if (commandName === 'agy') {
-        return [
-            path.join(home, '.local', 'bin', 'agy'),
-            '/opt/homebrew/bin/agy',
-            '/usr/local/bin/agy',
-            path.join(home, '.antigravity', 'bin', 'agy'),
-        ];
+        return [path.join(home, '.local', 'bin', 'agy'), '/usr/local/bin/agy', path.join(home, '.antigravity', 'bin', 'agy')];
     }
 
-    return [
-        '/opt/homebrew/bin/gemini',
-        '/usr/local/bin/gemini',
-        path.join(home, '.local', 'bin', 'gemini'),
-        path.join(home, '.npm-global', 'bin', 'gemini'),
-    ];
+    return ['/usr/local/bin/gemini', path.join(home, '.local', 'bin', 'gemini'), path.join(home, '.npm-global', 'bin', 'gemini')];
 }
 
 function selectPreferredWhereMatch(lines) {
@@ -1859,13 +1848,13 @@ function buildCliSetupScript({ provider, action = 'install', resolvedPath = '', 
         lines.push(
             `echo "=== Installing ${hint.label} ==="`,
             `${hint.installUnix}`,
-            'export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"',
+            'export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"',
             'echo "Sign in via your browser, then close this window and return to Cheating Daddy."',
             posixLogin
         );
     } else {
         lines.push(
-            'export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"',
+            'export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"',
             `echo "=== Sign in to ${hint.label} ==="`,
             'echo "Sign in via your browser, then close this window and return to Cheating Daddy."',
             posixLogin
@@ -1950,18 +1939,6 @@ function buildCliSetupLaunchSpec({ provider, action = 'install', customPath = ''
         };
     }
 
-    if (platform === 'darwin') {
-        return {
-            platform: 'darwin',
-            command: 'open',
-            args: [],
-            script,
-            label,
-            useCommandFile: true,
-            spawnOptions: { detached: true, stdio: 'ignore' },
-        };
-    }
-
     const bashCommand = `${script}; echo; read -n 1 -s -r -p 'Press any key to close...'`;
     const term = findLinuxTerminalEmulator();
     const args = term === 'gnome-terminal' ? ['--', 'bash', '-lc', bashCommand] : ['-e', 'bash', '-lc', bashCommand];
@@ -1979,16 +1956,7 @@ function buildCliSetupLaunchSpec({ provider, action = 'install', customPath = ''
 function launchCliSetup({ provider, action = 'install', customPath = '', platform = process.platform, spawnFn = spawn } = {}) {
     try {
         const spec = buildCliSetupLaunchSpec({ provider, action, customPath, platform });
-        let command = spec.command;
-        let args = spec.args;
-
-        if (spec.useCommandFile) {
-            const scriptFile = path.join(os.tmpdir(), `cd-cli-setup-${provider}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.command`);
-            fs.writeFileSync(scriptFile, `#!/bin/bash\n${spec.script}\n`, { mode: 0o700 });
-            args = [scriptFile];
-        }
-
-        const child = spawnFn(command, args, spec.spawnOptions);
+        const child = spawnFn(spec.command, spec.args, spec.spawnOptions);
         if (child && typeof child.on === 'function') {
             child.on('error', err => {
                 console.error(`Failed to launch CLI setup for ${provider}:`, err);
