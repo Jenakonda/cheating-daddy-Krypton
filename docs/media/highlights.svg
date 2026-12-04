@@ -10,10 +10,11 @@
     .bar { animation: beat 1.2s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
     .bar:nth-of-type(2) { animation-delay: -0.4s; }
     .bar:nth-of-type(3) { animation-delay: -0.8s; }
-    .roll { animation: roll 3.2s linear infinite; }
+    /* One loop moves exactly one repeat of the line pattern (4 lines, 48px), so the restart is invisible */
+    .roll { animation: roll 6.4s linear infinite; }
     @keyframes beat { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
-    @keyframes roll { from { transform: translateY(12px); } to { transform: translateY(-12px); } }
-    @media (prefers-reduced-motion: reduce) { .bar, .roll { animation: none; } }
+    @keyframes roll { from { transform: translateY(0); } to { transform: translateY(-48px); } }
+    @media (prefers-reduced-motion: reduce) { .bar, .roll { animation: none; } .roll { transform: translateY(-4px); } }
   </style>
 
   <g transform="translate(0 0)">
@@ -52,15 +53,27 @@
 
   <g transform="translate(0 210)">
     <rect class="card" x="0.5" y="0.5" width="389" height="189" rx="18"/>
-    <clipPath id="screen"><rect x="30" y="28" width="56" height="42" rx="6"/></clipPath>
+    <!-- The lines fade in and out before they reach the frame, so they never merge into it -->
+    <linearGradient id="edges" gradientUnits="userSpaceOnUse" x1="0" y1="30" x2="0" y2="68">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="0.2" stop-color="#fff"/>
+      <stop offset="0.8" stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="screen" maskUnits="userSpaceOnUse" x="30" y="28" width="56" height="42">
+      <rect x="31.25" y="30" width="53.5" height="38" fill="url(#edges)"/>
+    </mask>
     <rect x="30" y="28" width="56" height="42" rx="6" fill="none" stroke="#e5b34a" stroke-width="2.5"/>
-    <g clip-path="url(#screen)">
+    <g mask="url(#screen)">
       <g class="roll" fill="#e5b34a">
         <rect x="39" y="27" width="38" height="4" rx="2"/>
         <rect x="43" y="39" width="30" height="4" rx="2"/>
         <rect x="39" y="51" width="38" height="4" rx="2"/>
         <rect x="46" y="63" width="24" height="4" rx="2"/>
         <rect x="39" y="75" width="38" height="4" rx="2"/>
+        <rect x="43" y="87" width="30" height="4" rx="2"/>
+        <rect x="39" y="99" width="38" height="4" rx="2"/>
+        <rect x="46" y="111" width="24" height="4" rx="2"/>
       </g>
     </g>
     <text class="head" x="30" y="116">Teleprompter</text>
