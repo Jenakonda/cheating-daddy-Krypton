@@ -3,7 +3,6 @@ const { ipcRenderer } = require('electron');
 const { storage, loadPreferencesCache, getPreferencesCache } = require('./storage');
 const {
     QUICK_FOLLOWUP_ACTIONS,
-    convertFloat32ToInt16,
     arrayBufferToBase64,
     buildManualScreenshotPrompt,
     buildQuickFollowupPrompt,
@@ -11,7 +10,12 @@ const {
     calculateAudioLevel,
     createPcmChunker,
     capturesSystemAudio,
+    capturesMicrophone,
+    displayConstraints,
+    microphoneConstraints,
+    openDisplayStream,
 } = require('../utils/capture-utils');
+const { getPlatformTraits } = require('../utils/platform');
 
 let mediaStream = null;
 let screenVideoStream = null;
@@ -19,16 +23,9 @@ let micMediaStream = null;
 let isAudioPaused = false;
 let lastLevelDispatchTs = 0;
 let maxRecentLevel = 0;
-let screenshotInterval = null;
-let audioContext = null;
-let micAudioContext = null;
-let audioSourceNode = null;
-let micSourceNode = null;
-let audioProcessor = null;
-let micAudioProcessor = null;
-let audioGainNode = null;
-let micGainNode = null;
-let audioBuffer = [];
+// The running audio pipelines, each with a close() method
+let systemAudioPipeline = null;
+let micPipeline = null;
 const SAMPLE_RATE = 24000;
 const AUDIO_CHUNK_DURATION = 0.1; // seconds
 const BUFFER_SIZE = 4096; // Increased buffer size for smoother audio
@@ -37,8 +34,6 @@ let hiddenVideo = null;
 let offscreenCanvas = null;
 let offscreenContext = null;
 let currentImageQuality = 'medium'; // Store current image quality for manual screenshots
-
-const isLinux = process.platform === 'linux';
 
 // Listen for status updates
 ipcRenderer.on('update-status', (event, status) => {
@@ -60,151 +55,47 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
     const audioMode = getPreferencesCache().audioMode || 'speaker_only';
 
     try {
-        if (isLinux) {
-            const captureSystemAudio = capturesSystemAudio(audioMode);
-
-            if (captureSystemAudio) {
-                // Linux - use display media for screen capture and try to get system audio
-                try {
-                    // First try to get system audio via getDisplayMedia (works on newer browsers)
-                    mediaStream = await navigator.mediaDevices.getDisplayMedia({
-                        video: {
-                            frameRate: 1,
-                            width: { ideal: 1920 },
-                            height: { ideal: 1080 },
-                        },
-                        audio: {
-                            sampleRate: SAMPLE_RATE,
-                            channelCount: 1,
-                            echoCancellation: false, // Don't cancel system audio
-                            noiseSuppression: false,
-                            autoGainControl: false,
-                        },
-                    });
-
-                    console.log('Linux system audio capture via getDisplayMedia succeeded');
-
-                    // Setup audio processing for Linux system audio
-                    setupLinuxSystemAudioProcessing();
-                } catch (systemAudioError) {
-                    console.warn('System audio via getDisplayMedia failed, trying screen-only capture:', systemAudioError);
-
-                    // Fallback to screen-only capture
-                    mediaStream = await navigator.mediaDevices.getDisplayMedia({
-                        video: {
-                            frameRate: 1,
-                            width: { ideal: 1920 },
-                            height: { ideal: 1080 },
-                        },
-                        audio: false,
-                    });
-                }
-            } else {
-                mediaStream = await navigator.mediaDevices.getDisplayMedia({
-                    video: {
-                        frameRate: 1,
-                        width: { ideal: 1920 },
-                        height: { ideal: 1080 },
-                    },
-                    audio: false,
-                });
-            }
-
-            // Additionally get microphone input for Linux based on audio mode
-            if (audioMode === 'mic_only' || audioMode === 'both') {
-                try {
-                    micMediaStream = await navigator.mediaDevices.getUserMedia({
-                        audio: {
-                            sampleRate: SAMPLE_RATE,
-                            channelCount: 1,
-                            echoCancellation: true,
-                            noiseSuppression: true,
-                            autoGainControl: true,
-                        },
-                        video: false,
-                    });
-
-                    console.log('Linux microphone capture started');
-
-                    // Setup audio processing for microphone on Linux
-                    setupLinuxMicProcessing(micMediaStream);
-                } catch (micError) {
-                    console.warn('Failed to get microphone access on Linux:', micError);
-                    // Continue without microphone if permission denied
-                }
-            }
-
-            console.log('Linux capture started - system audio:', mediaStream.getAudioTracks().length > 0, 'microphone mode:', audioMode);
-        } else {
-            const captureSystemAudio = capturesSystemAudio(audioMode);
-
-            // Windows - use display media for screen capture (plus loopback audio when capturing speaker output)
-            mediaStream = await navigator.mediaDevices.getDisplayMedia({
-                video: {
-                    frameRate: 1,
-                    width: { ideal: 1920 },
-                    height: { ideal: 1080 },
-                },
-                audio: captureSystemAudio
-                    ? {
-                          sampleRate: SAMPLE_RATE,
-                          channelCount: 1,
-                          echoCancellation: false,
-                          noiseSuppression: false,
-                          autoGainControl: false,
-                      }
-                    : false,
-            });
-
-            if (captureSystemAudio) {
-                if (mediaStream.getAudioTracks().length > 0) {
-                    console.log('Windows capture started with loopback audio');
-                    setupWindowsLoopbackProcessing();
-                } else {
-                    console.warn('Windows loopback capture requested, but no system audio track was returned');
-                }
-            } else {
-                console.log('Windows screen capture started (mic_only mode, loopback audio skipped)');
-            }
-
-            if (audioMode === 'mic_only' || audioMode === 'both') {
-                try {
-                    micMediaStream = await navigator.mediaDevices.getUserMedia({
-                        audio: {
-                            sampleRate: SAMPLE_RATE,
-                            channelCount: 1,
-                            echoCancellation: true,
-                            noiseSuppression: true,
-                            autoGainControl: true,
-                        },
-                        video: false,
-                    });
-                    console.log('Windows microphone capture started');
-                    setupLinuxMicProcessing(micMediaStream);
-                } catch (micError) {
-                    console.warn('Failed to get microphone access on Windows:', micError);
-                }
-            }
-        }
-
-        console.log('MediaStream obtained:', {
-            hasVideo: mediaStream.getVideoTracks().length > 0,
-            hasAudio: mediaStream.getAudioTracks().length > 0,
-            videoTrack: mediaStream.getVideoTracks()[0]?.getSettings(),
+        const systemAudio = capturesSystemAudio(audioMode);
+        mediaStream = await openDisplayStream(navigator.mediaDevices, {
+            systemAudioRate: systemAudio ? SAMPLE_RATE : null,
+            continueWithoutSystemAudio: getPlatformTraits().continueWithoutSystemAudio,
         });
 
-        // Manual mode only - screenshots captured on demand via shortcut
-        console.log('Manual mode enabled - screenshots will be captured on demand only');
+        if (systemAudio) {
+            systemAudioPipeline = startPcmPipeline(mediaStream, 'send-audio-content', 'System audio capture');
+        }
+
+        if (capturesMicrophone(audioMode)) {
+            await startMicrophone();
+        }
+
+        console.log('Capture started:', {
+            audioMode,
+            hasVideo: mediaStream.getVideoTracks().length > 0,
+            hasSystemAudio: mediaStream.getAudioTracks().length > 0,
+            videoTrack: mediaStream.getVideoTracks()[0]?.getSettings(),
+        });
     } catch (err) {
         console.error('Error starting capture:', err);
         window.cheatingDaddy.setStatus('error');
     }
 }
 
-function setupPcmStreamProcessing(stream, ipcChannel, { label, onInit }) {
+/** A session goes on without the microphone when it cannot be opened. */
+async function startMicrophone() {
+    try {
+        micMediaStream = await navigator.mediaDevices.getUserMedia(microphoneConstraints(SAMPLE_RATE));
+        micPipeline = startPcmPipeline(micMediaStream, 'send-mic-audio-content', 'Microphone capture');
+    } catch (error) {
+        console.warn('Failed to get microphone access:', error);
+    }
+}
+
+/** Sends the sound of a stream to the main process in chunks. Returns null when the stream has no sound. */
+function startPcmPipeline(stream, ipcChannel, label) {
     if (!stream || stream.getAudioTracks().length === 0) {
         console.warn(`[Audio] ${label} skipped: stream has no audio track`);
-        return;
+        return null;
     }
 
     const ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
@@ -263,136 +154,43 @@ function setupPcmStreamProcessing(stream, ipcChannel, { label, onInit }) {
     processor.connect(silentGain);
     silentGain.connect(ctx.destination);
 
-    onInit({ ctx, source, processor, gainNode: silentGain });
+    return {
+        close() {
+            source.disconnect();
+            processor.disconnect();
+            silentGain.disconnect();
+            ctx.close().catch(() => {});
+        },
+    };
 }
 
-function setupLinuxMicProcessing(micStream) {
-    setupPcmStreamProcessing(micStream, 'send-mic-audio-content', {
-        label: 'Microphone capture',
-        onInit: ({ ctx, source, processor, gainNode }) => {
-            micAudioContext = ctx;
-            micSourceNode = source;
-            micAudioProcessor = processor;
-            micGainNode = gainNode;
-        },
+/** The hidden video element that plays the captured screen, from which screenshots are drawn. */
+async function prepareScreenVideo(stream) {
+    if (hiddenVideo) return;
+
+    hiddenVideo = document.createElement('video');
+    hiddenVideo.srcObject = stream;
+    hiddenVideo.muted = true;
+    hiddenVideo.playsInline = true;
+    await hiddenVideo.play();
+
+    await new Promise(resolve => {
+        if (hiddenVideo.readyState >= 2) return resolve();
+        hiddenVideo.onloadedmetadata = () => resolve();
     });
+
+    offscreenCanvas = document.createElement('canvas');
+    offscreenContext = offscreenCanvas.getContext('2d');
 }
 
-function setupLinuxSystemAudioProcessing() {
-    setupPcmStreamProcessing(mediaStream, 'send-audio-content', {
-        label: 'Linux system audio capture',
-        onInit: ({ ctx, source, processor, gainNode }) => {
-            audioContext = ctx;
-            audioSourceNode = source;
-            audioProcessor = processor;
-            audioGainNode = gainNode;
-        },
-    });
-}
-
-function setupWindowsLoopbackProcessing() {
-    setupPcmStreamProcessing(mediaStream, 'send-audio-content', {
-        label: 'Windows loopback audio capture',
-        onInit: ({ ctx, source, processor, gainNode }) => {
-            audioContext = ctx;
-            audioSourceNode = source;
-            audioProcessor = processor;
-            audioGainNode = gainNode;
-        },
-    });
-}
-
-async function captureScreenshot(imageQuality = 'medium', isManual = false) {
-    console.log(`Capturing ${isManual ? 'manual' : 'automated'} screenshot...`);
-    const activeVideoStream = screenVideoStream || mediaStream;
-    if (!activeVideoStream) return;
-
-    // Lazy init of video element
-    if (!hiddenVideo) {
-        hiddenVideo = document.createElement('video');
-        hiddenVideo.srcObject = activeVideoStream;
-        hiddenVideo.muted = true;
-        hiddenVideo.playsInline = true;
-        await hiddenVideo.play();
-
-        await new Promise(resolve => {
-            if (hiddenVideo.readyState >= 2) return resolve();
-            hiddenVideo.onloadedmetadata = () => resolve();
-        });
-
-        // Lazy init of canvas based on video dimensions
-        offscreenCanvas = document.createElement('canvas');
-        offscreenCanvas.width = hiddenVideo.videoWidth;
-        offscreenCanvas.height = hiddenVideo.videoHeight;
-        offscreenContext = offscreenCanvas.getContext('2d');
+function releaseScreenVideo() {
+    if (hiddenVideo) {
+        hiddenVideo.pause();
+        hiddenVideo.srcObject = null;
+        hiddenVideo = null;
     }
-
-    // Check if video is ready
-    if (hiddenVideo.readyState < 2) {
-        console.warn('Video not ready yet, skipping screenshot');
-        return;
-    }
-
-    offscreenContext.drawImage(hiddenVideo, 0, 0, offscreenCanvas.width, offscreenCanvas.height);
-
-    // Check if image was drawn properly by sampling a pixel
-    const imageData = offscreenContext.getImageData(0, 0, 1, 1);
-    const isBlank = imageData.data.every((value, index) => {
-        // Check if all pixels are black (0,0,0) or transparent
-        return index === 3 ? true : value === 0;
-    });
-
-    if (isBlank) {
-        console.warn('Screenshot appears to be blank/black');
-    }
-
-    let qualityValue;
-    switch (imageQuality) {
-        case 'high':
-            qualityValue = 0.9;
-            break;
-        case 'medium':
-            qualityValue = 0.7;
-            break;
-        case 'low':
-            qualityValue = 0.5;
-            break;
-        default:
-            qualityValue = 0.7; // Default to medium
-    }
-
-    offscreenCanvas.toBlob(
-        async blob => {
-            if (!blob) {
-                console.error('Failed to create blob from canvas');
-                return;
-            }
-
-            const reader = new FileReader();
-            reader.onloadend = async () => {
-                const base64data = reader.result.split(',')[1];
-
-                // Validate base64 data
-                if (!base64data || base64data.length < 100) {
-                    console.error('Invalid base64 data generated');
-                    return;
-                }
-
-                const result = await ipcRenderer.invoke('send-image-content', {
-                    data: base64data,
-                });
-
-                if (result.success) {
-                    console.log(`Image sent successfully (${offscreenCanvas.width}x${offscreenCanvas.height})`);
-                } else {
-                    console.error('Failed to send image:', result.error);
-                }
-            };
-            reader.readAsDataURL(blob);
-        },
-        'image/jpeg',
-        qualityValue
-    );
+    offscreenCanvas = null;
+    offscreenContext = null;
 }
 
 async function captureManualScreenshot(imageQuality = null) {
@@ -405,25 +203,7 @@ async function captureManualScreenshot(imageQuality = null) {
         return;
     }
 
-    // Lazy init of video element
-    if (!hiddenVideo) {
-        hiddenVideo = document.createElement('video');
-        hiddenVideo.srcObject = activeVideoStream;
-        hiddenVideo.muted = true;
-        hiddenVideo.playsInline = true;
-        await hiddenVideo.play();
-
-        await new Promise(resolve => {
-            if (hiddenVideo.readyState >= 2) return resolve();
-            hiddenVideo.onloadedmetadata = () => resolve();
-        });
-
-        // Lazy init of canvas based on video dimensions
-        offscreenCanvas = document.createElement('canvas');
-        offscreenCanvas.width = hiddenVideo.videoWidth;
-        offscreenCanvas.height = hiddenVideo.videoHeight;
-        offscreenContext = offscreenCanvas.getContext('2d');
-    }
+    await prepareScreenVideo(activeVideoStream);
 
     // Check if video is ready
     if (hiddenVideo.readyState < 2) {
@@ -505,51 +285,10 @@ async function captureManualScreenshot(imageQuality = null) {
 window.captureManualScreenshot = captureManualScreenshot;
 
 function stopCapture() {
-    if (screenshotInterval) {
-        clearInterval(screenshotInterval);
-        screenshotInterval = null;
-    }
-
-    if (audioSourceNode) {
-        audioSourceNode.disconnect();
-        audioSourceNode = null;
-    }
-
-    if (audioProcessor) {
-        audioProcessor.disconnect();
-        audioProcessor = null;
-    }
-
-    if (audioGainNode) {
-        audioGainNode.disconnect();
-        audioGainNode = null;
-    }
-
-    // Clean up microphone audio source, processor, and gain node
-    if (micSourceNode) {
-        micSourceNode.disconnect();
-        micSourceNode = null;
-    }
-
-    if (micAudioProcessor) {
-        micAudioProcessor.disconnect();
-        micAudioProcessor = null;
-    }
-
-    if (micGainNode) {
-        micGainNode.disconnect();
-        micGainNode = null;
-    }
-
-    if (audioContext) {
-        audioContext.close().catch(() => {});
-        audioContext = null;
-    }
-
-    if (micAudioContext) {
-        micAudioContext.close().catch(() => {});
-        micAudioContext = null;
-    }
+    systemAudioPipeline?.close();
+    systemAudioPipeline = null;
+    micPipeline?.close();
+    micPipeline = null;
 
     if (mediaStream) {
         mediaStream.getTracks().forEach(track => track.stop());
@@ -573,14 +312,7 @@ function stopCapture() {
         micMediaStream = null;
     }
 
-    // Clean up hidden elements
-    if (hiddenVideo) {
-        hiddenVideo.pause();
-        hiddenVideo.srcObject = null;
-        hiddenVideo = null;
-    }
-    offscreenCanvas = null;
-    offscreenContext = null;
+    releaseScreenVideo();
 }
 
 // Send text message to Gemini
@@ -665,25 +397,12 @@ async function switchDisplay(displayId) {
     }
 
     try {
-        const nextVideo = await navigator.mediaDevices.getDisplayMedia({
-            video: {
-                frameRate: 1,
-                width: { ideal: 1920 },
-                height: { ideal: 1080 },
-            },
-            audio: false,
-        });
+        const nextVideo = await navigator.mediaDevices.getDisplayMedia(displayConstraints());
         if (screenVideoStream) {
             screenVideoStream.getTracks().forEach(track => track.stop());
         }
         screenVideoStream = nextVideo;
-        if (hiddenVideo) {
-            hiddenVideo.pause();
-            hiddenVideo.srcObject = null;
-            hiddenVideo = null;
-        }
-        offscreenCanvas = null;
-        offscreenContext = null;
+        releaseScreenVideo();
         return { success: true };
     } catch (error) {
         console.error('Error switching display:', error);
@@ -778,5 +497,4 @@ module.exports = {
     captureManualScreenshot,
     QUICK_FOLLOWUP_ACTIONS,
     buildQuickFollowupPrompt,
-    isLinux,
 };

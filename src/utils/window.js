@@ -3,8 +3,11 @@ const path = require('node:path');
 const storage = require('../storage');
 const { isSafeExternalUrl } = require('./external-url');
 const { getDefaultKeybinds } = require('./keybinds');
+const { getPlatformTraits } = require('./platform');
 
 let mouseEventsIgnored = false;
+
+const platformTraits = getPlatformTraits();
 
 const DEFAULT_MAIN_WINDOW_SIZE = { width: 1100, height: 800 };
 const MIN_WINDOW_SIZE = { width: 700, height: 320 };
@@ -22,7 +25,7 @@ function createWindow(sendToRenderer, geminiSessionRef) {
         frame: false,
         transparent: true,
         hasShadow: false,
-        alwaysOnTop: process.platform === 'win32',
+        alwaysOnTop: platformTraits.alwaysOnTopAlways,
         webPreferences: {
             nodeIntegration: true,
             contextIsolation: false, // TODO: change to true
@@ -63,13 +66,12 @@ function createWindow(sendToRenderer, geminiSessionRef) {
     });
 
     mainWindow.setContentProtection(true);
-    if (process.platform === 'win32') {
+    if (platformTraits.alwaysOnTopAlways) {
         mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
         mainWindow.setAlwaysOnTop(true, 'screen-saver', 1);
     }
 
-    // Hide from Windows taskbar
-    if (process.platform === 'win32') {
+    if (platformTraits.hideFromTaskbar) {
         try {
             mainWindow.setSkipTaskbar(true);
         } catch (error) {
@@ -333,7 +335,7 @@ function setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef) {
         if (!mainWindow.isDestroyed()) {
             const isLiveMode = view === 'assistant' || view === 'teleprompter-live';
 
-            if (process.platform !== 'win32') {
+            if (!platformTraits.alwaysOnTopAlways) {
                 mainWindow.setAlwaysOnTop(isLiveMode);
                 mainWindow.setVisibleOnAllWorkspaces(isLiveMode, { visibleOnFullScreen: isLiveMode });
             }

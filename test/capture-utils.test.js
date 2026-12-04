@@ -9,6 +9,10 @@ const {
     calculateAudioLevel,
     convertFloat32ToInt16,
     createPcmChunker,
+    capturesMicrophone,
+    displayConstraints,
+    microphoneConstraints,
+    openDisplayStream,
 } = require('../src/utils/capture-utils');
 
 test('convertFloat32ToInt16 scales samples and clamps clipping', () => {
@@ -105,4 +109,36 @@ test('calculateAudioLevel returns normalized 0..1 amplitude', () => {
 
     const loud = calculateAudioLevel(Float32Array.from([0.9, -0.9, 0.9, -0.9]));
     assert.equal(loud, 1);
+});
+
+test('capturesMicrophone is true for the modes with the own voice', () => {
+    assert.deepEqual(['speaker_only', 'mic_only', 'both'].map(capturesMicrophone), [false, true, true]);
+});
+
+test('system sound is asked for without voice processing, the microphone with it', () => {
+    assert.equal(displayConstraints().audio, false);
+    const system = displayConstraints(24000).audio;
+    assert.deepEqual([system.sampleRate, system.echoCancellation, system.noiseSuppression, system.autoGainControl], [24000, false, false, false]);
+    const mic = microphoneConstraints(24000);
+    assert.deepEqual([mic.video, mic.audio.sampleRate, mic.audio.echoCancellation, mic.audio.noiseSuppression], [false, 24000, true, true]);
+});
+
+test('openDisplayStream retries without system sound only where that is allowed', async () => {
+    const asked = [];
+    const devices = {
+        getDisplayMedia: async constraints => {
+            asked.push(Boolean(constraints.audio));
+            if (constraints.audio) throw new Error('no loopback');
+            return 'screen';
+        },
+    };
+
+    await assert.rejects(openDisplayStream(devices, { systemAudioRate: 24000 }), /no loopback/);
+    assert.deepEqual(asked.splice(0), [true]);
+
+    assert.equal(await openDisplayStream(devices, { systemAudioRate: 24000, continueWithoutSystemAudio: true }), 'screen');
+    assert.deepEqual(asked.splice(0), [true, false]);
+
+    const broken = { getDisplayMedia: async () => Promise.reject(new Error('no screen')) };
+    await assert.rejects(openDisplayStream(broken, { continueWithoutSystemAudio: true }), /no screen/);
 });

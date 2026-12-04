@@ -3,6 +3,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile, execFileSync, spawn } = require('child_process');
+const { getPlatformTraits } = require('./platform');
 
 const CLI_INSTALL_HINTS = {
     claude: {
@@ -135,7 +136,7 @@ function selectPreferredWhereMatch(lines) {
 }
 
 function findExecutableForCommand(commandName) {
-    const locator = process.platform === 'win32' ? 'where.exe' : 'which';
+    const locator = getPlatformTraits().commandLocator;
     try {
         const output = execFileSync(locator, [commandName], {
             encoding: 'utf8',
@@ -209,7 +210,7 @@ function resolveNodeExecutable() {
         return { command: process.execPath, env: {} };
     }
 
-    const locator = process.platform === 'win32' ? 'where.exe' : 'which';
+    const locator = getPlatformTraits().commandLocator;
     try {
         const output = execFileSync(locator, ['node'], {
             encoding: 'utf8',

@@ -19,7 +19,6 @@ const {
     sessionMarkdown,
 } = require('./renderer/ui-helpers.js');
 
-const { isLinux } = capture;
 const {
     initializeGemini,
     listGeminiModels,
@@ -138,7 +137,6 @@ const cheatingDaddy = {
     refreshPreferencesCache: loadPreferencesCache,
 
     // Platform detection
-    isLinux: isLinux,
 };
 
 // Make it globally available
