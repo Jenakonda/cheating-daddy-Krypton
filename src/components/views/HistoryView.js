@@ -349,9 +349,9 @@ export class HistoryView extends LitElement {
         return { session, label, formatDate };
     }
 
-    _copySession() {
+    async _copySession() {
         const { session, label, formatDate } = this._sessionMarkdown();
-        const ok = cheatingDaddy.copyText(cheatingDaddy.sessionMarkdown(session, label, formatDate));
+        const ok = await cheatingDaddy.copyText(cheatingDaddy.sessionMarkdown(session, label, formatDate));
         this._showNotice(ok ? 'Copied as Markdown' : 'Could not copy');
     }
 

@@ -706,10 +706,10 @@ export class AssistantView extends LitElement {
         }
     }
 
-    _copyCurrentResponse() {
+    async _copyCurrentResponse() {
         if (this.responses.length === 0 || this.currentResponseIndex < 0) return;
         const text = String(this.responses[this.currentResponseIndex] || '');
-        if (!text.trim() || !cheatingDaddy.copyText(text)) return;
+        if (!text.trim() || !(await cheatingDaddy.copyText(text))) return;
         this._copied = true;
         clearTimeout(this._copiedTimer);
         this._copiedTimer = setTimeout(() => {
@@ -943,10 +943,9 @@ export class AssistantView extends LitElement {
 
         const plainText = e.clipboardData?.getData('text/plain') || '';
         if (!plainText && window.cheatingDaddy?.readClipboardImage) {
-            const nativeImg = window.cheatingDaddy.readClipboardImage();
+            // There is no text to paste, so the event can be left to run while the picture is read
+            const nativeImg = await window.cheatingDaddy.readClipboardImage();
             if (nativeImg) {
-                e.preventDefault();
-                e.stopPropagation();
                 this._pendingImage = nativeImg;
                 await this._focusTextInput();
             }
@@ -1212,10 +1211,10 @@ export class AssistantView extends LitElement {
             btn.textContent = 'Copy';
             btn.title = 'Copy code block';
             let resetTimer = null;
-            btn.addEventListener('click', event => {
+            btn.addEventListener('click', async event => {
                 event.stopPropagation();
                 const text = codeEl ? codeEl.textContent : rawCode;
-                if (!cheatingDaddy.copyText(text)) return;
+                if (!(await cheatingDaddy.copyText(text))) return;
                 btn.textContent = 'Copied';
                 btn.classList.add('copied');
                 clearTimeout(resetTimer);

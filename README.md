@@ -164,7 +164,7 @@ Change the whole mood in **Settings → Appearance**: pick a theme and set how s
 
 Ready-made downloads are built for Windows only. Linux support is in progress: the app can be run from source, but local speech recognition and Local mode do not work there yet, and system audio capture is untested. macOS is not supported.
 
-**Prerequisites:** [Node.js](https://nodejs.org/) v22+ and, for CLI mode, at least one subscription CLI:
+**Prerequisites:** [Node.js](https://nodejs.org/) v22.12+ and, for CLI mode, at least one subscription CLI:
 
 | CLI                                   | Install                                                                                                     |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -178,7 +178,7 @@ npm install
 npm start
 ```
 
-> **npm 11+:** if launching fails with `Electron binary not found`, run `node node_modules/electron/install.js` once.
+> Electron is downloaded on the first launch. If launching fails with `Electron binary not found`, run `node node_modules/electron/install.js` once.
 
 | Command             | What it does                                                  |
 | ------------------- | ------------------------------------------------------------- |

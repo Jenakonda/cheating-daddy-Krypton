@@ -4,7 +4,7 @@ if (require('electron-squirrel-startup')) {
 
 const fs = require('fs');
 const path = require('path');
-const { app, dialog, globalShortcut, shell, ipcMain, safeStorage } = require('electron');
+const { app, clipboard, dialog, globalShortcut, nativeImage, shell, ipcMain, safeStorage } = require('electron');
 const { createWindow, updateGlobalShortcuts } = require('./utils/window');
 const { setupGeminiIpcHandlers, sendToRenderer } = require('./utils/gemini');
 const {
@@ -20,6 +20,7 @@ const storage = require('./storage');
 const { checkForUpdates } = require('./utils/update-check');
 const { isSafeExternalUrl } = require('./utils/external-url');
 const { formatBytes } = require('./utils/data-usage');
+const { writeClipboardText, readClipboardImage } = require('./utils/clipboard');
 
 const MAX_EXPORT_BYTES = 5 * 1024 * 1024;
 
@@ -459,6 +460,24 @@ function setupGeneralIpcHandlers() {
         } catch (error) {
             console.error('Error exporting session:', error);
             return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('clipboard:write-text', async (event, text) => {
+        try {
+            return { success: await writeClipboardText(clipboard, text) };
+        } catch (error) {
+            console.warn('Clipboard write failed:', error.message);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('clipboard:read-image', async () => {
+        try {
+            return { success: true, data: await readClipboardImage(clipboard, nativeImage) };
+        } catch (error) {
+            console.warn('Clipboard image read failed:', error.message);
+            return { success: false, data: null, error: error.message };
         }
     });
 
