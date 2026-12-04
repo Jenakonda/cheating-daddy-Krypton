@@ -192,6 +192,7 @@ npm start
     ```
 
 - On a Wayland desktop the app restarts itself under XWayland, because a native Wayland window cannot be moved or kept on top. Start it with `--ozone-platform=wayland` to turn this off.
+- Because of that restart, `npm run start:dev` gives the terminal back while the app is still running. To keep it attached, so that <kbd>Ctrl</kbd> + <kbd>C</kbd> stops the app, run `npm run start:dev -- -- --ozone-platform=x11`.
 - Global shortcuts work only while the app has the keyboard. **Hide** minimizes the window, so bring it back from the dock.
 - Screen sharing and screenshots **do** show the window: Linux has no content protection.
 
