@@ -5,7 +5,14 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const { getBinaryRelease, extractArchive, nativeEnvironment, startNativeServer, waitForServer } = require('../src/utils/native-ai-runtime');
+const {
+    getBinaryRelease,
+    extractArchive,
+    nativeEnvironment,
+    windowsPowerShellEnvironment,
+    startNativeServer,
+    waitForServer,
+} = require('../src/utils/native-ai-runtime');
 
 const releaseFor = (type, platform, vulkan = false) => getBinaryRelease(type, { platform, arch: 'x64', vulkan });
 
@@ -60,7 +67,7 @@ function makeArchive(folder) {
         execFileSync(
             'powershell.exe',
             ['-NoProfile', '-NonInteractive', '-Command', 'Compress-Archive -Path $env:CD_SRC -DestinationPath $env:CD_DST'],
-            { env: { ...process.env, CD_SRC: path.join(folder, 'packed'), CD_DST: archive } }
+            { env: { ...windowsPowerShellEnvironment(process.env), CD_SRC: path.join(folder, 'packed'), CD_DST: archive } }
         );
         return archive;
     }
@@ -77,6 +84,47 @@ test('a downloaded release is unpacked when there is no abort signal', async t =
     const destination = path.join(folder, 'unpacked');
 
     await extractArchive(makeArchive(folder), destination, null);
+
+    assert.equal(fs.readFileSync(path.join(destination, 'packed', 'program'), 'utf8'), 'content');
+});
+
+test('an archive that cannot be unpacked is reported', async t => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-extract-'));
+    t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+    const archive = path.join(folder, process.platform === 'win32' ? 'release.zip' : 'release.tar.gz');
+    fs.writeFileSync(archive, 'not an archive');
+
+    await assert.rejects(extractArchive(archive, path.join(folder, 'unpacked'), null));
+});
+
+test('Windows PowerShell is started without the module folders it inherited', () => {
+    assert.deepEqual(windowsPowerShellEnvironment({ PSModulePath: 'C:\\a', psmodulepath: 'C:\\b', Path: 'C:\\c' }), { Path: 'C:\\c' });
+});
+
+// What happens under PowerShell 7: its Archive module shadows the system one, unpacks nothing and reports success
+const notWindows = process.platform !== 'win32' && 'only Windows unpacks with PowerShell';
+
+test('a foreign Archive module in PSModulePath is not used for unpacking', { skip: notWindows }, async t => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-extract-'));
+    const archive = makeArchive(folder);
+    const modules = path.join(folder, 'modules');
+    const foreign = path.join(modules, 'Microsoft.PowerShell.Archive');
+    fs.mkdirSync(foreign, { recursive: true });
+    fs.writeFileSync(
+        path.join(foreign, 'Microsoft.PowerShell.Archive.psm1'),
+        'function Expand-Archive { param($LiteralPath, $DestinationPath, [switch]$Force) }'
+    );
+
+    const inherited = process.env.PSModulePath;
+    process.env.PSModulePath = modules;
+    t.after(() => {
+        if (inherited === undefined) delete process.env.PSModulePath;
+        else process.env.PSModulePath = inherited;
+        fs.rmSync(folder, { recursive: true, force: true });
+    });
+
+    const destination = path.join(folder, 'unpacked');
+    await extractArchive(archive, destination, null);
 
     assert.equal(fs.readFileSync(path.join(destination, 'packed', 'program'), 'utf8'), 'content');
 });

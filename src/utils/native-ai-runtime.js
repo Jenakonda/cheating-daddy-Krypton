@@ -233,6 +233,12 @@ function runExtractor(command, args, options) {
     });
 }
 
+// Windows PowerShell started under PowerShell 7 inherits its module folders and then loads an Archive module
+// that cannot run on it: nothing is unpacked, yet the exit code is 0. Without the variable it uses its own folders.
+function windowsPowerShellEnvironment(environment) {
+    return Object.fromEntries(Object.entries(environment).filter(([name]) => name.toLowerCase() !== 'psmodulepath'));
+}
+
 async function extractArchive(archivePath, destinationDir, signal) {
     fs.mkdirSync(destinationDir, { recursive: true });
     if (archivePath.endsWith('.tar.gz')) {
@@ -240,11 +246,12 @@ async function extractArchive(archivePath, destinationDir, signal) {
         return;
     }
 
-    await runExtractor(
-        'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-Command', 'Expand-Archive -LiteralPath $env:CD_ZIP_SRC -DestinationPath $env:CD_ZIP_DST -Force'],
-        { env: { ...process.env, CD_ZIP_SRC: archivePath, CD_ZIP_DST: destinationDir }, signal }
-    );
+    // Without Stop a failed unpacking still ends with exit code 0
+    const command = "$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath $env:CD_ZIP_SRC -DestinationPath $env:CD_ZIP_DST -Force";
+    await runExtractor('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], {
+        env: { ...windowsPowerShellEnvironment(process.env), CD_ZIP_SRC: archivePath, CD_ZIP_DST: destinationDir },
+        signal,
+    });
 }
 
 const LINUX_VULKAN_LOADERS = ['/usr/lib/x86_64-linux-gnu/libvulkan.so.1', '/usr/lib64/libvulkan.so.1', '/usr/lib/libvulkan.so.1'];
@@ -617,6 +624,7 @@ module.exports = {
     getBinaryRelease,
     extractArchive,
     nativeEnvironment,
+    windowsPowerShellEnvironment,
     hasVulkanRuntime,
     ensureNativeBinary,
     ensureLlamaModel,

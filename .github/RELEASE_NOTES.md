@@ -28,6 +28,7 @@ Linux support is new and has been tried on Ubuntu 26.04 only. Some things differ
 ### Fixed
 
 - Saving one API key no longer erases other saved keys that cannot be opened at that moment.
+- Windows: Local mode unpacks its downloads also when the app was started from PowerShell 7.
 
 ### Install
 
