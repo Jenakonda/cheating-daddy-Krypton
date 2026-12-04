@@ -2,6 +2,16 @@ if (require('electron-squirrel-startup')) {
     process.exit(0);
 }
 
+const { spawn } = require('child_process');
+const { getX11Relaunch } = require('./utils/window-behavior');
+
+// On a Wayland desktop the overlay needs XWayland, which can only be chosen on the command line
+const x11Relaunch = getX11Relaunch();
+if (x11Relaunch) {
+    spawn(x11Relaunch.command, x11Relaunch.args, { stdio: 'inherit' }).unref();
+    process.exit(0);
+}
+
 const fs = require('fs');
 const path = require('path');
 const { app, clipboard, dialog, globalShortcut, nativeImage, shell, ipcMain, safeStorage } = require('electron');

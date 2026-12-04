@@ -92,7 +92,10 @@ async function startApp({ seed = null, env: extraEnv = () => ({}) } = {}) {
     Object.assign(env, extraEnv(profileDir, env));
 
     const logs = [];
-    const child = spawn(electronPath, ['.', `--remote-debugging-port=${port}`, `--user-data-dir=${path.join(profileDir, 'electron-data')}`], {
+    const args = ['.', `--remote-debugging-port=${port}`, `--user-data-dir=${path.join(profileDir, 'electron-data')}`];
+    // On a Wayland desktop the app would start again as another process, which the test could not close
+    if (process.platform === 'linux') args.push('--ozone-platform=x11');
+    const child = spawn(electronPath, args, {
         cwd: projectRoot,
         env,
         stdio: ['ignore', 'pipe', 'pipe'],

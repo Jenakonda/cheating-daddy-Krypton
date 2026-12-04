@@ -7,6 +7,8 @@ function getPlatformTraits(platform = process.platform) {
         // Windows keeps the overlay above everything all the time, Linux only while a session is running
         alwaysOnTopAlways: windows,
         hideFromTaskbar: windows,
+        // On Linux a hidden window could not be brought back while another window has the keyboard
+        hideByMinimizing: !windows,
         // Electron captures the computer's sound on Windows only, elsewhere a recorder program does
         systemAudioFromRecorder: !windows,
         // The program that finds an executable on PATH

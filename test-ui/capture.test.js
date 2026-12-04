@@ -44,7 +44,7 @@ function recorderIsRunning() {
 // Replaces the media devices and records what the capture code asks for and sends
 const FAKE_DEVICES = `(() => {
     const { ipcRenderer } = require('electron');
-    const log = { display: [], mic: 0, sent: {}, images: [], tracks: [], statuses: [], recorded: 0, failSystemAudio: false, failMic: false };
+    const log = { display: [], mic: 0, sent: {}, images: [], tracks: [], statuses: [], recorded: 0, failSystemAudio: false, failScreen: false, failMic: false, responses: [] };
     window.__capture = log;
     ipcRenderer.on('system-audio:level', (event, level) => { if (level > 0) log.recorded += 1; });
     ipcRenderer.on('update-status', (event, status) => log.statuses.push(status));
@@ -88,6 +88,7 @@ const FAKE_DEVICES = `(() => {
 
     navigator.mediaDevices.getDisplayMedia = async constraints => {
         log.display.push(Boolean(constraints.audio));
+        if (log.failScreen) throw new Error('refused');
         if (constraints.audio && log.failSystemAudio) throw new Error('no system audio');
         return stream(constraints.audio ? [videoTrack(), audioTrack()] : [videoTrack()]);
     };
@@ -177,6 +178,34 @@ test('a screenshot is scaled down and sent, also in the next session', { timeout
             assert.ok((await app.evaluate('__capture.images[0].prompt')).length > 20);
             await stopAndCheck(app);
         }
+    } finally {
+        await app.stop();
+    }
+});
+
+test('a refused screen is reported, and on Linux the sound goes on', { timeout: 120000 }, async () => {
+    const app = await openApp();
+    try {
+        await app.evaluate('__capture.failScreen = true');
+        await capture(app, 'both');
+        if (FROM_RECORDER) {
+            await waitFor(
+                async () => {
+                    const now = await state(app);
+                    return now.system > 1 && now.voice > 1;
+                },
+                { label: 'the sound without the screen', timeoutMs: 20000 }
+            );
+            await app.evaluate(
+                `(() => { window.cheatingDaddy.addNewResponse = text => __capture.responses.push(text); return captureManualScreenshot(); })()`
+            );
+            assert.match(await app.evaluate('__capture.responses[0]'), /^Error: No screen access/);
+        } else {
+            // The computer's sound comes with the screen here, so nothing is captured
+            const got = await state(app);
+            assert.deepEqual([got.display, got.mic], [[true], 0]);
+        }
+        await stopAndCheck(app);
     } finally {
         await app.stop();
     }

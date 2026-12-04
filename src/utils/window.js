@@ -4,6 +4,7 @@ const storage = require('../storage');
 const { isSafeExternalUrl } = require('./external-url');
 const { getDefaultKeybinds } = require('./keybinds');
 const { getPlatformTraits } = require('./platform');
+const { toggleWindowVisibility, createOverlayPin } = require('./window-behavior');
 
 let mouseEventsIgnored = false;
 
@@ -37,10 +38,15 @@ function createWindow(sendToRenderer, geminiSessionRef) {
         backgroundColor: '#00000000',
     });
 
+    const overlayPin = createOverlayPin(mainWindow, platformTraits);
+
     const { session, desktopCapturer } = require('electron');
     session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+        // On Wayland the system asks the user which screen to share while the sources are being listed
+        const answered = overlayPin.stepBack();
         desktopCapturer
             .getSources({ types: ['screen'] })
+            .finally(answered)
             .then(sources => {
                 const preferredId = String(storage.getPreferences().selectedDisplayId || '').trim();
                 const chosen = (preferredId && sources.find(source => String(source.display_id) === preferredId)) || sources[0];
@@ -115,7 +121,7 @@ function createWindow(sendToRenderer, geminiSessionRef) {
         }, 150);
     });
 
-    setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef);
+    setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef, overlayPin);
 
     return mainWindow;
 }
@@ -192,11 +198,7 @@ function updateGlobalShortcuts(keybinds, mainWindow, sendToRenderer, geminiSessi
         results.toggleVisibility = {
             accelerator: keybinds.toggleVisibility,
             registered: registerGlobalShortcut(keybinds.toggleVisibility, 'toggleVisibility', () => {
-                if (mainWindow.isVisible()) {
-                    mainWindow.hide();
-                } else {
-                    mainWindow.showInactive();
-                }
+                toggleWindowVisibility(mainWindow, platformTraits);
             }),
         };
     }
@@ -330,15 +332,12 @@ function updateGlobalShortcuts(keybinds, mainWindow, sendToRenderer, geminiSessi
     return results;
 }
 
-function setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef) {
+function setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef, overlayPin) {
     ipcMain.on('view-changed', (event, view) => {
         if (!mainWindow.isDestroyed()) {
             const isLiveMode = view === 'assistant' || view === 'teleprompter-live';
 
-            if (!platformTraits.alwaysOnTopAlways) {
-                mainWindow.setAlwaysOnTop(isLiveMode);
-                mainWindow.setVisibleOnAllWorkspaces(isLiveMode, { visibleOnFullScreen: isLiveMode });
-            }
+            overlayPin.setLive(isLiveMode);
 
             if (!isLiveMode) {
                 mainWindow.setIgnoreMouseEvents(false);
@@ -417,11 +416,7 @@ function setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef) {
                 return { success: false, error: 'Window has been destroyed' };
             }
 
-            if (mainWindow.isVisible()) {
-                mainWindow.hide();
-            } else {
-                mainWindow.showInactive();
-            }
+            toggleWindowVisibility(mainWindow, platformTraits);
             return { success: true };
         } catch (error) {
             console.error('Error toggling window visibility:', error);

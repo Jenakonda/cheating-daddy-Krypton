@@ -162,7 +162,7 @@ Change the whole mood in **Settings → Appearance**: pick a theme and set how s
 
 <br />
 
-Ready-made downloads are built for Windows only. Linux support is in progress: the app can be run from source on x64, including system audio, local speech recognition and Local mode, but the overlay window is not yet checked on a Linux desktop. macOS is not supported.
+Ready-made downloads are built for Windows only. Linux support is in progress: the app can be run from source on x64, including system audio, local speech recognition and Local mode. macOS is not supported.
 
 **Prerequisites:** [Node.js](https://nodejs.org/) v22.12+ and, for CLI mode, at least one subscription CLI:
 
@@ -179,6 +179,21 @@ npm start
 ```
 
 > Electron is downloaded on the first launch. If launching fails with `Electron binary not found`, run `node node_modules/electron/install.js` once.
+
+**On Linux** (tried on Ubuntu 26.04) there are a few more things to know:
+
+- `npm install` needs npm 10 or newer. With an older one, run `npx --yes npm@11 install` and then `node node_modules/electron/install.js`.
+- Install the sound recorder and the library of the local programs: `sudo apt install pulseaudio-utils libgomp1`.
+- If launching fails with `SUID sandbox helper binary was found, but is not configured correctly` (Ubuntu 23.10 and newer), run this in the project folder, and again after Electron is updated:
+
+    ```bash
+    sudo chown root:root node_modules/electron/dist/chrome-sandbox
+    sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+    ```
+
+- On a Wayland desktop the app restarts itself under XWayland, because a native Wayland window cannot be moved or kept on top. Start it with `--ozone-platform=wayland` to turn this off.
+- Global shortcuts work only while the app has the keyboard. **Hide** minimizes the window, so bring it back from the dock.
+- Screen sharing and screenshots **do** show the window: Linux has no content protection.
 
 | Command             | What it does                                                  |
 | ------------------- | ------------------------------------------------------------- |

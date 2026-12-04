@@ -33,6 +33,8 @@ let hiddenVideo = null;
 let offscreenCanvas = null;
 let offscreenContext = null;
 let currentImageQuality = 'medium'; // Store current image quality for manual screenshots
+// Counts the stops, so that a start still waiting for the screen knows its session has ended
+let stopCount = 0;
 
 /** Shows the loudest sound of the last 100 ms in the level meter. */
 function reportLevel(level) {
@@ -65,6 +67,7 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
     lastLevelDispatchTs = 0;
     ipcRenderer.invoke('audio:set-paused', false).catch(() => {});
     window.dispatchEvent(new CustomEvent('audio-pause-changed', { detail: { paused: false } }));
+    const stopsAtStart = stopCount;
 
     // Refresh preferences cache
     await loadPreferencesCache();
@@ -74,7 +77,16 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
         const systemAudio = capturesSystemAudio(audioMode);
         const fromRecorder = getPlatformTraits().systemAudioFromRecorder;
         // The screen stream carries the computer's sound only where Electron can capture it
-        mediaStream = await navigator.mediaDevices.getDisplayMedia(displayConstraints(systemAudio && !fromRecorder ? SAMPLE_RATE : null));
+        const screenStream = await requestScreen(displayConstraints(systemAudio && !fromRecorder ? SAMPLE_RATE : null), fromRecorder);
+        // The system's question about the screen can stay open until after the user has left the session
+        if (stopCount !== stopsAtStart) {
+            screenStream?.getTracks().forEach(track => track.stop());
+            return;
+        }
+        mediaStream = screenStream;
+        if (!mediaStream) {
+            window.cheatingDaddy.setStatus('No screen access, Analyze Screen is off');
+        }
 
         if (systemAudio) {
             systemAudioPipeline = fromRecorder
@@ -88,13 +100,24 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
 
         console.log('Capture started:', {
             audioMode,
-            hasVideo: mediaStream.getVideoTracks().length > 0,
+            hasVideo: Boolean(mediaStream?.getVideoTracks().length),
             hasSystemAudio: systemAudioPipeline !== null,
-            videoTrack: mediaStream.getVideoTracks()[0]?.getSettings(),
+            videoTrack: mediaStream?.getVideoTracks()[0]?.getSettings(),
         });
     } catch (err) {
         console.error('Error starting capture:', err);
         window.cheatingDaddy.setStatus('error');
+    }
+}
+
+/** Where the sound does not come with the screen, a session goes on when access to the screen is refused. */
+async function requestScreen(constraints, soundIsSeparate) {
+    try {
+        return await navigator.mediaDevices.getDisplayMedia(constraints);
+    } catch (error) {
+        if (!soundIsSeparate) throw error;
+        console.warn('No screen access:', error);
+        return null;
     }
 }
 
@@ -218,6 +241,7 @@ async function captureManualScreenshot(imageQuality = null) {
 
     if (!activeVideoStream) {
         console.error('No media stream available');
+        window.cheatingDaddy.addNewResponse('Error: No screen access. Start the session again and allow screen sharing.');
         return;
     }
 
@@ -303,6 +327,7 @@ async function captureManualScreenshot(imageQuality = null) {
 window.captureManualScreenshot = captureManualScreenshot;
 
 function stopCapture() {
+    stopCount += 1;
     systemAudioPipeline?.close();
     systemAudioPipeline = null;
     micPipeline?.close();
