@@ -3,7 +3,7 @@ name: Local AI
 
 on:
     push:
-        branches: [master, Refactoring]
+        branches: [master]
         paths:
             - src/utils/native-ai-runtime.js
             - src/utils/whisper-stt.js
