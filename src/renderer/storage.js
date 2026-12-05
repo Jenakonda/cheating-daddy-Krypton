@@ -1,6 +1,18 @@
 // Renderer-side bridge to the main process storage, plus a small preferences cache for hot paths.
 const { ipcRenderer } = require('electron');
 
+/**
+ * A write that may fail, for example on a full disk or a file that cannot be read. The caller gets the result as it
+ * is; the app is told as well, so that the user does not think something was saved when it was not.
+ */
+async function write(kind, channel, ...args) {
+    const result = await ipcRenderer.invoke(channel, ...args);
+    if (!result?.success) {
+        window.dispatchEvent(new CustomEvent('storage-write-failed', { detail: { kind } }));
+    }
+    return result;
+}
+
 // ============ STORAGE API ============
 // Wrapper for IPC-based storage access
 const storage = {
@@ -10,10 +22,10 @@ const storage = {
         return result.success ? result.data : {};
     },
     async setConfig(config) {
-        return ipcRenderer.invoke('storage:set-config', config);
+        return write('settings', 'storage:set-config', config);
     },
     async updateConfig(key, value) {
-        return ipcRenderer.invoke('storage:update-config', key, value);
+        return write('settings', 'storage:update-config', key, value);
     },
 
     // Credentials
@@ -22,7 +34,7 @@ const storage = {
         return result.success ? result.data : {};
     },
     async setCredentials(credentials) {
-        return ipcRenderer.invoke('storage:set-credentials', credentials);
+        return write('settings', 'storage:set-credentials', credentials);
     },
     async areKeysProtected() {
         const result = await ipcRenderer.invoke('storage:are-keys-protected');
@@ -33,14 +45,14 @@ const storage = {
         return result.success ? result.data : '';
     },
     async setApiKey(apiKey) {
-        return ipcRenderer.invoke('storage:set-api-key', apiKey);
+        return write('settings', 'storage:set-api-key', apiKey);
     },
     async getGroqApiKey() {
         const result = await ipcRenderer.invoke('storage:get-groq-api-key');
         return result.success ? result.data : '';
     },
     async setGroqApiKey(groqApiKey) {
-        return ipcRenderer.invoke('storage:set-groq-api-key', groqApiKey);
+        return write('settings', 'storage:set-groq-api-key', groqApiKey);
     },
 
     // Preferences
@@ -49,17 +61,17 @@ const storage = {
         return result.success ? result.data : [];
     },
     async setBackupKeys(provider, keys) {
-        return ipcRenderer.invoke('storage:set-backup-keys', provider, keys);
+        return write('settings', 'storage:set-backup-keys', provider, keys);
     },
     async getPreferences() {
         const result = await ipcRenderer.invoke('storage:get-preferences');
         return result.success ? result.data : {};
     },
     async setPreferences(preferences) {
-        return ipcRenderer.invoke('storage:set-preferences', preferences);
+        return write('settings', 'storage:set-preferences', preferences);
     },
     async updatePreference(key, value) {
-        return ipcRenderer.invoke('storage:update-preference', key, value);
+        return write('settings', 'storage:update-preference', key, value);
     },
 
     // Keybinds
@@ -68,7 +80,7 @@ const storage = {
         return result.success ? result.data : null;
     },
     async setKeybinds(keybinds) {
-        return ipcRenderer.invoke('storage:set-keybinds', keybinds);
+        return write('settings', 'storage:set-keybinds', keybinds);
     },
 
     // Sessions (History)
@@ -81,7 +93,7 @@ const storage = {
         return result.success ? result.data : null;
     },
     async saveSession(sessionId, data) {
-        return ipcRenderer.invoke('storage:save-session', sessionId, data);
+        return write('history', 'storage:save-session', sessionId, data);
     },
     async deleteSession(sessionId) {
         return ipcRenderer.invoke('storage:delete-session', sessionId);

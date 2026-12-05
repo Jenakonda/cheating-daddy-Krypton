@@ -549,6 +549,39 @@ export class CheatingDaddyApp extends LitElement {
             flex-direction: column;
         }
 
+        .save-error {
+            display: flex;
+            align-items: center;
+            gap: var(--space-md);
+            flex-shrink: 0;
+            padding: var(--space-xs) var(--space-md);
+            border-top: 1px solid var(--danger);
+            color: var(--danger);
+            font-size: var(--font-size-xs);
+        }
+
+        .save-error span {
+            flex: 1;
+        }
+
+        .save-error button {
+            background: none;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            color: var(--text-primary);
+            padding: 2px var(--space-sm);
+            cursor: pointer;
+        }
+
+        .fullscreen .save-error {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 1;
+            background: var(--bg-surface);
+        }
+
         /* Onboarding fills everything */
         .fullscreen {
             position: fixed;
@@ -598,6 +631,7 @@ export class CheatingDaddyApp extends LitElement {
         _updateUrl: { state: true },
         _latestVersion: { state: true },
         _cliHealth: { state: true },
+        _saveError: { state: true },
         _transcript: { state: true },
         _hasTranscript: { state: true },
         _presetLabel: { state: true },
@@ -646,6 +680,8 @@ export class CheatingDaddyApp extends LitElement {
         this._updateUrl = '';
         this._latestVersion = '';
         this._cliHealth = null;
+        this._saveError = '';
+        this._boundSaveFailed = event => (this._saveError = event.detail?.kind || 'settings');
         this._transcript = [];
         this._hasTranscript = true;
         this._presetLabel = '';
@@ -761,6 +797,7 @@ export class CheatingDaddyApp extends LitElement {
             ipcRenderer.on('displays-changed', this._boundDisplaysChanged);
         }
         window.addEventListener('presets-changed', this._boundPresetsChanged);
+        window.addEventListener('storage-write-failed', this._boundSaveFailed);
         window.addEventListener('audio-pause-changed', this._boundAudioPauseChanged);
         window.addEventListener('audio-level', this._boundAudioLevel);
     }
@@ -796,6 +833,7 @@ export class CheatingDaddyApp extends LitElement {
             ipcRenderer.removeListener('displays-changed', this._boundDisplaysChanged);
         }
         window.removeEventListener('presets-changed', this._boundPresetsChanged);
+        window.removeEventListener('storage-write-failed', this._boundSaveFailed);
         window.removeEventListener('audio-pause-changed', this._boundAudioPauseChanged);
         window.removeEventListener('audio-level', this._boundAudioLevel);
     }
@@ -1450,10 +1488,21 @@ export class CheatingDaddyApp extends LitElement {
         `;
     }
 
+    renderSaveError() {
+        if (!this._saveError) return '';
+        const what = this._saveError === 'history' ? 'Could not save this conversation to History.' : 'Could not save your last change.';
+        return html`
+            <div class="save-error" role="alert">
+                <span>${what} Check that the disk is not full and that the app's data folder can be written to.</span>
+                <button @click=${() => (this._saveError = '')}>Dismiss</button>
+            </div>
+        `;
+    }
+
     render() {
         // Onboarding is fullscreen, no sidebar
         if (this.currentView === 'onboarding') {
-            return html` <div class="fullscreen">${this.renderCurrentView()}</div> `;
+            return html` <div class="fullscreen">${this.renderCurrentView()}${this.renderSaveError()}</div> `;
         }
 
         const isLive = this._isLiveMode();
@@ -1494,6 +1543,7 @@ export class CheatingDaddyApp extends LitElement {
                 <div class="content">
                     ${isLive ? this.renderLiveBar() : ''}
                     <div class="content-inner ${isFull ? 'live' : ''}">${this.renderCurrentView()}</div>
+                    ${this.renderSaveError()}
                 </div>
             </div>
         `;

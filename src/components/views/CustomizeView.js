@@ -755,7 +755,8 @@ export class CustomizeView extends LitElement {
         this.clearStatusType = '';
         this.requestUpdate();
         try {
-            await cheatingDaddy.storage.clearAll();
+            const result = await cheatingDaddy.storage.clearAll();
+            if (!result?.success) throw new Error(result?.error || 'the data could not be deleted');
             this.clearStatusMessage = 'Successfully cleared all local data';
             this.clearStatusType = 'success';
             this.requestUpdate();

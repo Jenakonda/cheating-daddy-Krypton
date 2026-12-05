@@ -401,6 +401,39 @@ test('a saved answer text size applies at start and Settings shows it in pixels'
     }
 });
 
+test('a setting that cannot be saved is reported until the message is dismissed', { timeout: 120000 }, async () => {
+    const app = await startApp({ seed: { 'config.json': { configVersion: 1, onboarded: true, layout: 'normal' } } });
+    try {
+        await waitFor(() => app.evaluate(`!!(${APP} && ${APP}.shadowRoot.querySelector('main-view'))`), { label: 'the Home screen' });
+        const notice = `${APP}.shadowRoot.querySelector('.save-error')`;
+        const save = `cheatingDaddy.storage.updatePreference('audioMode', 'both')`;
+        assert.equal(await app.evaluate(`!!${notice}`), false);
+
+        // A file that cannot be read is not overwritten, so saving into it fails
+        const preferences = path.join(app.configDir, 'preferences.json');
+        fs.rmSync(preferences, { force: true });
+        fs.mkdirSync(preferences);
+        assert.equal(await app.evaluate(`(async () => (await ${save}).success)()`), false);
+        await waitFor(() => app.evaluate(`!!${notice}`), { label: 'the message' });
+        assert.match(await app.evaluate(`${notice}.textContent`), /Could not save your last change/);
+
+        // Nothing may lie over the button: the window buttons at the top are close by
+        const uncovered = await app.evaluate(`(() => {
+            const button = ${notice}.querySelector('button');
+            const box = button.getBoundingClientRect();
+            const at = ${APP}.shadowRoot.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+            const bar = ${APP}.shadowRoot.querySelector('.window-controls').getBoundingClientRect();
+            return at === button && box.top > bar.bottom;
+        })()`);
+        assert.equal(uncovered, true);
+
+        await app.evaluate(`${notice}.querySelector('button').click()`);
+        await waitFor(() => app.evaluate(`!${notice}`), { label: 'the message to go' });
+    } finally {
+        await app.stop();
+    }
+});
+
 test('deleting all data asks for a second click', { timeout: 120000 }, async () => {
     const app = await startApp({ seed: { 'config.json': { configVersion: 1, onboarded: true, layout: 'normal' } } });
     try {
