@@ -1,5 +1,6 @@
 const path = require('path');
 const { spawn } = require('child_process');
+const { windowsPowerShellEnvironment } = require('../src/utils/platform');
 
 const IDE_ENV_VARS = ['VSCODE_PID', 'TERM_PROGRAM', 'CI', 'JETBRAINS_IDE'];
 
@@ -60,6 +61,7 @@ if ($outerShell) {
         detached: true,
         stdio: 'ignore',
         windowsHide: true,
+        env: windowsPowerShellEnvironment(process.env),
     });
     killer.unref();
 }

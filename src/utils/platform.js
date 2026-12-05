@@ -16,4 +16,10 @@ function getPlatformTraits(platform = process.platform) {
     };
 }
 
-module.exports = { getPlatformTraits };
+// Windows PowerShell started under PowerShell 7 inherits its module folders and then loads modules that cannot run
+// on it: Get-FileHash is not found, and Expand-Archive unpacks nothing. Without the variable it uses its own folders.
+function windowsPowerShellEnvironment(environment) {
+    return Object.fromEntries(Object.entries(environment).filter(([name]) => name.toLowerCase() !== 'psmodulepath'));
+}
+
+module.exports = { getPlatformTraits, windowsPowerShellEnvironment };

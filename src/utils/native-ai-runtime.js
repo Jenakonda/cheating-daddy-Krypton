@@ -6,6 +6,7 @@ const { execFile, spawn } = require('child_process');
 const { Readable, Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 const { getConfigDir } = require('../storage');
+const { windowsPowerShellEnvironment } = require('./platform');
 
 const RELEASE_BASE_URL = 'https://github.com/sohzm/cheating-daddy/releases/download/v0.7.0';
 const LLAMA_CPP_URL = 'https://github.com/ggml-org/llama.cpp/releases/download/b12584';
@@ -231,12 +232,6 @@ function runExtractor(command, args, options) {
             resolve();
         });
     });
-}
-
-// Windows PowerShell started under PowerShell 7 inherits its module folders and then loads an Archive module
-// that cannot run on it: nothing is unpacked, yet the exit code is 0. Without the variable it uses its own folders.
-function windowsPowerShellEnvironment(environment) {
-    return Object.fromEntries(Object.entries(environment).filter(([name]) => name.toLowerCase() !== 'psmodulepath'));
 }
 
 async function extractArchive(archivePath, destinationDir, signal) {
@@ -624,7 +619,6 @@ module.exports = {
     getBinaryRelease,
     extractArchive,
     nativeEnvironment,
-    windowsPowerShellEnvironment,
     hasVulkanRuntime,
     ensureNativeBinary,
     ensureLlamaModel,

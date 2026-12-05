@@ -3,7 +3,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFile, execFileSync, spawn } = require('child_process');
-const { getPlatformTraits } = require('./platform');
+const { getPlatformTraits, windowsPowerShellEnvironment } = require('./platform');
 
 const CLI_INSTALL_HINTS = {
     claude: {
@@ -1971,7 +1971,8 @@ function buildCliSetupLaunchSpec({
                 '-Command',
                 `Start-Process -FilePath '${escapePowerShellSingleQuoted(powershellExe)}' -ArgumentList '-NoExit','-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand','${encoded}'`,
             ],
-            spawnOptions: { windowsHide: true, stdio: 'ignore' },
+            // The install scripts need Get-FileHash, see windowsPowerShellEnvironment
+            spawnOptions: { windowsHide: true, stdio: 'ignore', env: windowsPowerShellEnvironment(process.env) },
             script,
             encodedScript: encoded,
             label,

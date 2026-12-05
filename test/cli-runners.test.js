@@ -1027,6 +1027,26 @@ test('launchCliSetup invokes spawnFn with generated spec without launching real 
     assert.match(invalidRes.error, /Invalid CLI provider/);
 });
 
+// Under PowerShell 7 the window would not find Get-FileHash, which the install scripts use
+test('the CLI setup window does not inherit PowerShell module folders', t => {
+    const inherited = process.env.PSModulePath;
+    process.env.PSModulePath = 'folder-of-another-powershell';
+    t.after(() => {
+        if (inherited === undefined) delete process.env.PSModulePath;
+        else process.env.PSModulePath = inherited;
+    });
+
+    for (const action of ['install', 'login']) {
+        const { env } = buildCliSetupLaunchSpec({ provider: 'claude', action, platform: 'win32' }).spawnOptions;
+
+        assert.deepEqual(
+            Object.keys(env).filter(name => name.toLowerCase() === 'psmodulepath'),
+            []
+        );
+        assert.equal(Object.keys(env).length, Object.keys(process.env).length - 1, 'the rest of the environment stays');
+    }
+});
+
 test('nvm folders are searched from the newest Node, and a CLI there finds the Node beside it', () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-nvm-'));
     try {

@@ -5,14 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const {
-    getBinaryRelease,
-    extractArchive,
-    nativeEnvironment,
-    windowsPowerShellEnvironment,
-    startNativeServer,
-    waitForServer,
-} = require('../src/utils/native-ai-runtime');
+const { getBinaryRelease, extractArchive, nativeEnvironment, startNativeServer, waitForServer } = require('../src/utils/native-ai-runtime');
+const { windowsPowerShellEnvironment } = require('../src/utils/platform');
 
 const releaseFor = (type, platform, vulkan = false) => getBinaryRelease(type, { platform, arch: 'x64', vulkan });
 
@@ -95,10 +89,6 @@ test('an archive that cannot be unpacked is reported', async t => {
     fs.writeFileSync(archive, 'not an archive');
 
     await assert.rejects(extractArchive(archive, path.join(folder, 'unpacked'), null));
-});
-
-test('Windows PowerShell is started without the module folders it inherited', () => {
-    assert.deepEqual(windowsPowerShellEnvironment({ PSModulePath: 'C:\\a', psmodulepath: 'C:\\b', Path: 'C:\\c' }), { Path: 'C:\\c' });
 });
 
 // What happens under PowerShell 7: its Archive module shadows the system one, unpacks nothing and reports success

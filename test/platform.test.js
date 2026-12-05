@@ -1,7 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { getPlatformTraits } = require('../src/utils/platform');
+const { getPlatformTraits, windowsPowerShellEnvironment } = require('../src/utils/platform');
+
+test('Windows PowerShell is started without the module folders it inherited', () => {
+    assert.deepEqual(windowsPowerShellEnvironment({ PSModulePath: 'a', psmodulepath: 'b', Path: 'c' }), { Path: 'c' });
+});
 
 test('Windows keeps the overlay on top and captures system sound itself', () => {
     assert.deepEqual(getPlatformTraits('win32'), {

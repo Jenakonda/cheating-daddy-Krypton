@@ -1,34 +1,23 @@
-## Cheating Daddy Krypton 0.16.0 — Linux and a new name
+## Cheating Daddy Krypton 0.16.1 — PowerShell 7 fixes
 
-### New name and icon
+### Fixed
 
-The app is now **Cheating Daddy Krypton**, with the krypton cell of the periodic table as its icon. Your settings, keys and history stay as they are. On Windows the installer replaces the old `Cheating Daddy` shortcuts with new ones; a copy pinned to the taskbar has to be pinned again.
+On Windows, when the app was started from **PowerShell 7** (for example with `npm start`), the Windows PowerShell it uses picked up modules it cannot run:
 
-### Added
+- the window of **Install** for the Claude and Antigravity CLIs did not find `Get-FileHash`, which their install scripts use;
+- a download that could not be unpacked was treated as unpacked.
 
-**Linux (x64)**, as a `.deb` package and an AppImage.
+The app now starts Windows PowerShell with its own modules only, and reports an unpacking that fails.
 
-- The computer's sound is recorded with `parec` (PulseAudio or PipeWire); the `.deb` installs it.
-- Local mode downloads and runs its speech recognition and language model on Linux too.
-- On a Wayland desktop the app restarts itself under XWayland, so that the window can be moved and kept on top.
-- `claude`, `agy` and `gemini` are also found in Node versions installed with nvm, and **Sign In** opens your terminal program.
-- Without a system keyring the app warns that API keys are saved without protection.
+### Coming from 0.15.0 or earlier
+
+[0.16.0](https://github.com/Jenakonda/cheating-daddy-Krypton/releases/tag/v0.16.0) renamed the app to **Cheating Daddy Krypton**, added Linux and removed macOS. Your settings, keys and history stay as they are. On Windows the installer replaces the old `Cheating Daddy` shortcuts; a copy pinned to the taskbar has to be pinned again.
 
 Linux support is new and has been tried on Ubuntu 26.04 only. Some things differ there:
 
 - Screen sharing and screenshots **do** show the window.
 - Global shortcuts work only while the app has the keyboard.
 - Ubuntu 23.10 and newer block the sandbox an AppImage needs: use the `.deb`.
-
-### Changed
-
-- Electron is updated from 30 to 45.
-- macOS is no longer supported.
-
-### Fixed
-
-- Saving one API key no longer erases other saved keys that cannot be opened at that moment.
-- Windows: Local mode unpacks its downloads also when the app was started from PowerShell 7.
 
 ### Install
 
