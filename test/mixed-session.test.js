@@ -800,6 +800,44 @@ test('Groq answers one question at a time and keeps only answered ones', async t
     storage.setGroqApiKey('');
 });
 
+test('an answer cut off by closing the session does not reach the next session', async () => {
+    await invoke('initialize-gemini', '', 'interview', 'en-US');
+    says(connections.at(-1), 'half of an old answer');
+    await invoke('close-session');
+
+    await invoke('initialize-gemini', '', 'interview', 'en-US');
+    const live = connections.at(-1);
+    reset();
+    says(live, 'a new answer');
+    assert.deepEqual(
+        sent.filter(args => args[0] === 'new-response' || args[0] === 'update-response').map(args => args.slice(0, 2)),
+        [['new-response', 'a new answer']]
+    );
+    await invoke('close-session');
+});
+
+test('after a reconnect in the middle of a turn the next question still reaches Groq', async t => {
+    const asked = [];
+    t.mock.method(globalThis, 'fetch', async (url, options) => {
+        asked.push(JSON.parse(options.body).messages.at(-1).content);
+        return new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: 'ok' } }] })}\n\n`);
+    });
+    storage.setGroqApiKey('groq-key');
+    connections.length = 0;
+    await invoke('initialize-gemini', '', 'interview', 'en-US');
+    const hears = (live, text) => live.callbacks.onmessage({ serverContent: { inputTranscription: { text } } });
+
+    hears(connections[0], 'before the drop');
+    connections[0].callbacks.onclose({ reason: 'The operation was aborted.' });
+    const live = await waitForConnections(2);
+    hears(live, 'after the drop');
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.deepEqual(asked, ['before the drop', 'after the drop']);
+
+    await invoke('close-session');
+    storage.setGroqApiKey('');
+});
+
 test('a mixed session that needs a key refuses to start without one', async () => {
     storage.setApiKey('');
     storage.setBackupKeys('gemini', []);

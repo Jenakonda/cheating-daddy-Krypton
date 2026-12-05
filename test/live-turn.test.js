@@ -102,14 +102,20 @@ test('the question for another model is given once per turn', () => {
     assert.equal(turn.takeQuestion(), '', 'a typed question has already gone');
 });
 
-test('a new conversation and a new connection forget what was heard', () => {
-    for (const restart of ['startSession', 'reconnect']) {
-        const { turn, saved, save } = setUp();
-        turn.addSpeech('old words');
-        turn.setTypedQuestion('old typed');
-        turn[restart]();
-        turn.addAnswer('answer');
-        turn.completeTurn(save);
-        assert.deepEqual(saved, [], restart);
-    }
+test('a reset forgets the whole turn', () => {
+    const { turn, saved, save } = setUp();
+    turn.addSpeech('old words');
+    turn.takeQuestion();
+    turn.setTypedQuestion('old typed');
+    turn.addAnswer('half an answer');
+    turn.reset();
+    assert.equal(turn.addAnswer('new').text, 'new');
+    turn.completeTurn(save);
+    assert.deepEqual(saved, []);
+
+    turn.addSpeech('next');
+    turn.takeQuestion();
+    turn.reset();
+    turn.addSpeech('after');
+    assert.equal(turn.takeQuestion(), 'after');
 });

@@ -51,21 +51,13 @@ function createLiveTurn({ nextStreamId }) {
     }
 
     return {
-        /** For a new conversation. */
-        startSession() {
+        /** For a new conversation, or a new connection of the same one: nothing of the turn before carries over. */
+        reset() {
             heard = '';
-            typedQuestion = '';
-            answeringTypedQuestion = '';
-            resetMarks();
-            sentOn = false;
-        },
-
-        /** For a new connection of the same conversation. */
-        reconnect() {
             answer = '';
-            heard = '';
             typedQuestion = '';
             answeringTypedQuestion = '';
+            sentOn = false;
             resetMarks();
         },
 

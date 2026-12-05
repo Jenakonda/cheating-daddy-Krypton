@@ -139,7 +139,7 @@ function saveLiveAnswer(question, answer) {
 function initializeNewSession(profile = null, customPrompt = null) {
     currentSessionId = Date.now().toString();
     startTransportLog(currentSessionId);
-    liveTurn.startSession();
+    liveTurn.reset();
     groqChat.startSession();
     conversationHistory = [];
     screenAnalysisHistory = [];
@@ -537,7 +537,7 @@ async function attemptReconnect() {
     console.log(`Reconnection attempt ${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS}`);
 
     // Clear stale buffers
-    liveTurn.reconnect();
+    liveTurn.reset();
     // The history of Groq is kept, so that the context survives a reconnect
 
     sendToRenderer('update-status', `Reconnecting... (${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS})`);
