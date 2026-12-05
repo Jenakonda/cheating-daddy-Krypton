@@ -80,6 +80,20 @@ function getDefaultKeybinds() {
     };
 }
 
+const MAX_ACCELERATOR_LENGTH = 64;
+
+/** Keeps the known actions with text values, or null for "use the defaults". An empty text leaves an action unbound. */
+function sanitizeKeybinds(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const result = {};
+    for (const action of Object.keys(getDefaultKeybinds())) {
+        if (typeof value[action] === 'string' && value[action].length <= MAX_ACCELERATOR_LENGTH) {
+            result[action] = value[action];
+        }
+    }
+    return result;
+}
+
 /**
  * Normalizes a KeyboardEvent's `code` and `key` into an Electron globalShortcut accelerator key token,
  * independent of non-Latin keyboard layouts. Returns null when the key cannot be mapped safely.
@@ -236,6 +250,7 @@ function findDuplicateKeybinds(keybinds) {
 }
 
 module.exports = {
+    sanitizeKeybinds,
     CODE_TO_ACCELERATOR,
     IGNORED_KEYS,
     getDefaultKeybinds,

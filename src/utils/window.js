@@ -2,7 +2,7 @@ const { BrowserWindow, globalShortcut, ipcMain, screen, shell } = require('elect
 const path = require('node:path');
 const storage = require('../storage');
 const { isSafeExternalUrl } = require('./external-url');
-const { getDefaultKeybinds } = require('./keybinds');
+const { getDefaultKeybinds, sanitizeKeybinds } = require('./keybinds');
 const { getPlatformTraits } = require('./platform');
 const { toggleWindowVisibility, createOverlayPin } = require('./window-behavior');
 
@@ -357,8 +357,9 @@ function setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef, ov
 
     ipcMain.on('update-keybinds', (event, newKeybinds) => {
         if (!mainWindow.isDestroyed() && newKeybinds && typeof newKeybinds === 'object') {
-            storage.setKeybinds(newKeybinds);
-            updateGlobalShortcuts(newKeybinds, mainWindow, sendToRenderer, geminiSessionRef);
+            const keybinds = sanitizeKeybinds(newKeybinds) || {};
+            storage.setKeybinds(keybinds);
+            updateGlobalShortcuts(keybinds, mainWindow, sendToRenderer, geminiSessionRef);
         }
     });
 
@@ -366,8 +367,9 @@ function setupWindowIpcHandlers(mainWindow, sendToRenderer, geminiSessionRef, ov
         if (mainWindow.isDestroyed() || !newKeybinds || typeof newKeybinds !== 'object') {
             return { success: false, error: 'Invalid keybinds' };
         }
-        storage.setKeybinds(newKeybinds);
-        const results = updateGlobalShortcuts(newKeybinds, mainWindow, sendToRenderer, geminiSessionRef);
+        const keybinds = sanitizeKeybinds(newKeybinds) || {};
+        storage.setKeybinds(keybinds);
+        const results = updateGlobalShortcuts(keybinds, mainWindow, sendToRenderer, geminiSessionRef);
         return { success: true, results };
     });
 

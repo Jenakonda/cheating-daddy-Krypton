@@ -3,6 +3,7 @@ const path = require('path');
 const os = require('os');
 
 const { sanitizeCustomPresets } = require('./utils/presets');
+const { sanitizeKeybinds } = require('./utils/keybinds');
 const { createSecretStore } = require('./utils/secret-store');
 const { sanitizeKeys } = require('./utils/api-keys');
 const { API_CONTEXT_LIMITS, sanitizeApiContextLimit } = require('./utils/api-context');
@@ -145,6 +146,23 @@ function readJsonFile(filePath, defaultValue) {
     return defaultValue;
 }
 
+/**
+ * Changes a file that is read first. One that exists and cannot be read, for example while an antivirus holds it,
+ * is left alone: writing it now would replace what the user saved with the defaults.
+ */
+function updateJsonFile(filePath, defaultValue, change) {
+    let current = defaultValue;
+    try {
+        if (fs.existsSync(filePath)) {
+            current = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        }
+    } catch (error) {
+        console.warn(`Not saving ${filePath}, it could not be read: ${error.message}`);
+        return false;
+    }
+    return writeJsonFile(filePath, change(current));
+}
+
 // API keys are encrypted at rest once Electron's safeStorage is provided (see setSecretStore)
 let secretStore = createSecretStore(null);
 
@@ -243,13 +261,21 @@ function setAsideDamagedFile(filePath) {
     if (!fs.existsSync(filePath)) {
         return false;
     }
+    let text;
     try {
-        const content = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        text = fs.readFileSync(filePath, 'utf8');
+    } catch (error) {
+        // Held by another program, not necessarily damaged
+        console.warn(`Could not open ${filePath}: ${error.message}`);
+        return false;
+    }
+    try {
+        const content = JSON.parse(text);
         if (content && typeof content === 'object' && !Array.isArray(content)) {
             return false;
         }
     } catch {
-        // Not readable: set aside below
+        // Not valid JSON: set aside below
     }
     const keptAs = `${filePath}.damaged-${Date.now()}`;
     try {
@@ -274,7 +300,9 @@ function initializeStorage() {
 
     const config = readJsonFile(getConfigPath(), null);
     if (!config) {
-        writeJsonFile(getConfigPath(), { ...DEFAULT_CONFIG, onboarded: returning });
+        if (!fs.existsSync(getConfigPath())) {
+            writeJsonFile(getConfigPath(), { ...DEFAULT_CONFIG, onboarded: returning });
+        }
     } else if (config.configVersion !== CONFIG_VERSION) {
         writeJsonFile(getConfigPath(), { ...config, configVersion: CONFIG_VERSION });
     }
@@ -304,16 +332,27 @@ function getConfig() {
     return { ...DEFAULT_CONFIG, ...saved };
 }
 
+const MAX_CONFIG_TEXT = 200;
+// Written by this module only
+const INTERNAL_CONFIG_KEYS = ['configVersion', 'geminiDefaultsVersion'];
+
+/** The window may change the known settings, each with a value of its own kind. */
+function isConfigValue(key, value) {
+    if (!Object.hasOwn(DEFAULT_CONFIG, key) || INTERNAL_CONFIG_KEYS.includes(key)) return false;
+    if (typeof value !== typeof DEFAULT_CONFIG[key]) return false;
+    return typeof value !== 'string' || value.length <= MAX_CONFIG_TEXT;
+}
+
+function writeConfig(changes) {
+    return updateJsonFile(getConfigPath(), {}, saved => ({ ...DEFAULT_CONFIG, ...saved, ...changes, configVersion: CONFIG_VERSION }));
+}
+
 function setConfig(config) {
-    const current = getConfig();
-    const updated = { ...current, ...config, configVersion: CONFIG_VERSION };
-    return writeJsonFile(getConfigPath(), updated);
+    return writeConfig(Object.fromEntries(Object.entries(config || {}).filter(([key, value]) => isConfigValue(key, value))));
 }
 
 function updateConfig(key, value) {
-    const config = getConfig();
-    config[key] = value;
-    return writeJsonFile(getConfigPath(), config);
+    return isConfigValue(key, value) ? writeConfig({ [key]: value }) : false;
 }
 
 // ============ CREDENTIALS ============
@@ -328,15 +367,15 @@ function getCredentials() {
 }
 
 function setCredentials(credentials) {
-    const raw = readJsonFile(getCredentialsPath(), DEFAULT_CREDENTIALS);
-    const { unreadable } = secretStore.decryptObject(raw);
-    const updated = { ...getCredentials(), ...credentials };
-    const stored = secretStore.encryptObject(updated);
-    // A key that cannot be opened now, for example while the keyring is missing, is kept until it is entered again
-    for (const field of unreadable) {
-        if (!(field in credentials)) stored[field] = raw[field];
-    }
-    return writeJsonFile(getCredentialsPath(), stored);
+    return updateJsonFile(getCredentialsPath(), DEFAULT_CREDENTIALS, raw => {
+        const { data, unreadable } = secretStore.decryptObject(raw);
+        const stored = secretStore.encryptObject({ ...DEFAULT_CREDENTIALS, ...data, ...credentials });
+        // A key that cannot be opened now, for example while the keyring is missing, is kept until it is entered again
+        for (const field of unreadable) {
+            if (!(field in credentials)) stored[field] = raw[field];
+        }
+        return stored;
+    });
 }
 
 function areKeysProtected() {
@@ -386,7 +425,11 @@ function getProviderKeys(provider) {
 // ============ PREFERENCES ============
 
 function getPreferences() {
-    const saved = readJsonFile(getPreferencesPath(), {});
+    return withPreferenceDefaults(readJsonFile(getPreferencesPath(), {}));
+}
+
+/** The saved preferences with what is missing filled in and old values brought up to date. */
+function withPreferenceDefaults(saved) {
     const preferences = { ...DEFAULT_PREFERENCES, ...saved };
     const legacyWhisperModels = {
         'Xenova/whisper-tiny': 'tiny.en',
@@ -432,20 +475,20 @@ function normalizePreferenceValue(key, value) {
     return value;
 }
 
+function writePreferences(changes) {
+    return updateJsonFile(getPreferencesPath(), {}, saved => ({ ...withPreferenceDefaults(saved), ...changes }));
+}
+
 function setPreferences(preferences) {
-    const current = getPreferences();
     const incoming = {};
     for (const [key, value] of Object.entries(preferences || {})) {
         incoming[key] = normalizePreferenceValue(key, value);
     }
-    const updated = { ...current, ...incoming };
-    return writeJsonFile(getPreferencesPath(), updated);
+    return writePreferences(incoming);
 }
 
 function updatePreference(key, value) {
-    const preferences = getPreferences();
-    preferences[key] = normalizePreferenceValue(key, value);
-    return writeJsonFile(getPreferencesPath(), preferences);
+    return writePreferences({ [key]: normalizePreferenceValue(key, value) });
 }
 
 // ============ KEYBINDS ============
@@ -454,8 +497,9 @@ function getKeybinds() {
     return readJsonFile(getKeybindsPath(), DEFAULT_KEYBINDS);
 }
 
+/** null goes back to the defaults. */
 function setKeybinds(keybinds) {
-    return writeJsonFile(getKeybindsPath(), keybinds);
+    return writeJsonFile(getKeybindsPath(), sanitizeKeybinds(keybinds));
 }
 
 // ============ LIMITS (Rate Limiting) ============
@@ -556,17 +600,21 @@ function getModelForToday() {
 
 // ============ HISTORY ============
 
+// A session is named after the time it started. Anything else could lead out of the history folder.
+const SESSION_ID_PATTERN = /^\d{1,20}$/;
+
+/** Returns null for an id that no session can have. */
 function getSessionPath(sessionId) {
+    if (!SESSION_ID_PATTERN.test(String(sessionId))) return null;
     return path.join(getHistoryDir(), `${sessionId}.json`);
 }
 
 function saveSession(sessionId, data) {
     const sessionPath = getSessionPath(sessionId);
+    if (!sessionPath) return false;
 
-    // Load existing session to preserve metadata
-    const existingSession = readJsonFile(sessionPath, null);
-
-    const sessionData = {
+    // The existing session keeps what this call does not bring
+    return updateJsonFile(sessionPath, null, existingSession => ({
         sessionId,
         createdAt: existingSession?.createdAt || parseInt(sessionId),
         lastUpdated: Date.now(),
@@ -576,12 +624,12 @@ function saveSession(sessionId, data) {
         // Conversation data
         conversationHistory: data.conversationHistory || existingSession?.conversationHistory || [],
         screenAnalysisHistory: data.screenAnalysisHistory || existingSession?.screenAnalysisHistory || [],
-    };
-    return writeJsonFile(sessionPath, sessionData);
+    }));
 }
 
 function getSession(sessionId) {
-    return readJsonFile(getSessionPath(sessionId), null);
+    const sessionPath = getSessionPath(sessionId);
+    return sessionPath ? readJsonFile(sessionPath, null) : null;
 }
 
 function getAllSessions() {
@@ -629,7 +677,7 @@ function getAllSessions() {
 function deleteSession(sessionId) {
     const sessionPath = getSessionPath(sessionId);
     try {
-        if (fs.existsSync(sessionPath)) {
+        if (sessionPath && fs.existsSync(sessionPath)) {
             fs.unlinkSync(sessionPath);
             return true;
         }

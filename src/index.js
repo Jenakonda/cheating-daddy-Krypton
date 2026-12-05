@@ -128,8 +128,7 @@ function setupStorageIpcHandlers() {
 
     ipcMain.handle('storage:set-config', async (event, config) => {
         try {
-            storage.setConfig(config);
-            return { success: true };
+            return { success: storage.setConfig(config) };
         } catch (error) {
             console.error('Error setting config:', error);
             return { success: false, error: error.message };
@@ -138,8 +137,7 @@ function setupStorageIpcHandlers() {
 
     ipcMain.handle('storage:update-config', async (event, key, value) => {
         try {
-            storage.updateConfig(key, value);
-            return { success: true };
+            return { success: storage.updateConfig(key, value) };
         } catch (error) {
             console.error('Error updating config:', error);
             return { success: false, error: error.message };
@@ -158,8 +156,7 @@ function setupStorageIpcHandlers() {
 
     ipcMain.handle('storage:set-credentials', async (event, credentials) => {
         try {
-            storage.setCredentials(credentials);
-            return { success: true };
+            return { success: storage.setCredentials(credentials) };
         } catch (error) {
             console.error('Error setting credentials:', error);
             return { success: false, error: error.message };
@@ -186,8 +183,7 @@ function setupStorageIpcHandlers() {
 
     ipcMain.handle('storage:set-api-key', async (event, apiKey) => {
         try {
-            storage.setApiKey(apiKey);
-            return { success: true };
+            return { success: storage.setApiKey(apiKey) };
         } catch (error) {
             console.error('Error setting API key:', error);
             return { success: false, error: error.message };
@@ -205,8 +201,7 @@ function setupStorageIpcHandlers() {
 
     ipcMain.handle('storage:set-groq-api-key', async (event, groqApiKey) => {
         try {
-            storage.setGroqApiKey(groqApiKey);
-            return { success: true };
+            return { success: storage.setGroqApiKey(groqApiKey) };
         } catch (error) {
             console.error('Error setting Groq API key:', error);
             return { success: false, error: error.message };
@@ -249,8 +244,7 @@ function setupStorageIpcHandlers() {
 
     ipcMain.handle('storage:set-preferences', async (event, preferences) => {
         try {
-            storage.setPreferences(preferences);
-            return { success: true };
+            return { success: storage.setPreferences(preferences) };
         } catch (error) {
             console.error('Error setting preferences:', error);
             return { success: false, error: error.message };
@@ -259,8 +253,7 @@ function setupStorageIpcHandlers() {
 
     ipcMain.handle('storage:update-preference', async (event, key, value) => {
         try {
-            storage.updatePreference(key, value);
-            return { success: true };
+            return { success: storage.updatePreference(key, value) };
         } catch (error) {
             console.error('Error updating preference:', error);
             return { success: false, error: error.message };
@@ -279,8 +272,7 @@ function setupStorageIpcHandlers() {
 
     ipcMain.handle('storage:set-keybinds', async (event, keybinds) => {
         try {
-            storage.setKeybinds(keybinds);
-            return { success: true };
+            return { success: storage.setKeybinds(keybinds) };
         } catch (error) {
             console.error('Error setting keybinds:', error);
             return { success: false, error: error.message };
@@ -308,8 +300,7 @@ function setupStorageIpcHandlers() {
 
     ipcMain.handle('storage:save-session', async (event, sessionId, data) => {
         try {
-            storage.saveSession(sessionId, data);
-            return { success: true };
+            return { success: storage.saveSession(sessionId, data) };
         } catch (error) {
             console.error('Error saving session:', error);
             return { success: false, error: error.message };

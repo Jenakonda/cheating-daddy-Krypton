@@ -98,3 +98,68 @@ test('files are replaced whole, and "Delete all data" still removes everything',
     assert.equal(storage.getAllSessions().length, 0);
     assert.ok(!fs.existsSync(storage.getDefaultContextDir()));
 });
+
+/** Runs the action while the file cannot be opened, as when an antivirus holds it. */
+function whileLocked(name, action) {
+    const read = fs.readFileSync;
+    fs.readFileSync = (target, ...rest) => {
+        if (target === file(name)) throw Object.assign(new Error('resource busy'), { code: 'EBUSY' });
+        return read(target, ...rest);
+    };
+    try {
+        action();
+    } finally {
+        fs.readFileSync = read;
+    }
+}
+
+test('a settings file that cannot be read is not replaced with defaults', () => {
+    usedProfile();
+    whileLocked('credentials.json', () => assert.equal(storage.setGroqApiKey('other-key'), false));
+    whileLocked('preferences.json', () => assert.equal(storage.updatePreference('audioMode', 'both'), false));
+    whileLocked('config.json', () => assert.equal(storage.updateConfig('layout', 'compact'), false));
+    whileLocked(path.join('history', '1000.json'), () => assert.equal(storage.saveSession('1000', { profile: 'sales' }), false));
+
+    assert.equal(storage.getApiKey(), 'sample-key');
+    assert.equal(storage.getPreferences().customPrompt, 'my notes');
+    assert.equal(storage.getConfig().onboarded, true);
+    assert.equal(storage.getSession('1000').conversationHistory.length, 1);
+
+    // Starting the app while a file is held neither renames nor overwrites it
+    whileLocked('config.json', () => storage.initializeStorage());
+    assert.equal(damagedCopies('config.json').length, 0);
+    assert.equal(storage.getConfig().onboarded, true);
+});
+
+test('a session id cannot lead out of the history folder', () => {
+    usedProfile();
+    for (const id of ['../preferences', '..\\credentials', '', undefined, '10a']) {
+        assert.equal(storage.getSession(id), null);
+        assert.equal(storage.deleteSession(id), false);
+        assert.equal(storage.saveSession(id, { profile: 'sales' }), false);
+    }
+    assert.equal(storage.getPreferences().customPrompt, 'my notes');
+    assert.equal(storage.getApiKey(), 'sample-key');
+    assert.equal(storage.deleteSession('1000'), true);
+});
+
+test('only known settings and shortcuts are saved', () => {
+    usedProfile();
+    for (const [key, value] of [
+        ['unknown', 'x'],
+        ['__proto__', {}],
+        ['configVersion', 9],
+        ['layout', 5],
+        ['groqModel', 'x'.repeat(201)],
+    ]) {
+        assert.equal(storage.updateConfig(key, value), false, key);
+    }
+    storage.setConfig({ layout: 'compact', unknown: 'x' });
+    assert.equal(storage.getConfig().layout, 'compact');
+    assert.ok(!('unknown' in storage.getConfig()));
+
+    storage.setKeybinds({ nextStep: 'Ctrl+K', toggleMute: '', moveUp: 7, unknown: 'Ctrl+J' });
+    assert.deepEqual(storage.getKeybinds(), { nextStep: 'Ctrl+K', toggleMute: '' });
+    storage.setKeybinds(null);
+    assert.equal(storage.getKeybinds(), null);
+});
