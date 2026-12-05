@@ -754,6 +754,52 @@ test('a long Groq answer that keeps arriving is not cut off', async t => {
     storage.setGroqApiKey('');
 });
 
+test('Groq answers one question at a time and keeps only answered ones', async t => {
+    const requests = [];
+    t.mock.method(globalThis, 'fetch', (url, options) => {
+        return new Promise(resolve => {
+            const messages = JSON.parse(options.body).messages;
+            const answer = text => resolve(new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n`));
+            const refuse = () => resolve(new Response('broken', { status: 500 }));
+            requests.push({ messages, signal: options.signal, answer, refuse });
+        });
+    });
+    const wait = () => new Promise(resolve => setTimeout(resolve, 50));
+    const asked = request => request.messages.slice(1).map(message => message.content);
+    storage.setGroqApiKey('groq-key');
+    storage.updatePreference('mixedRoutes', { voice: 'cli', screen: 'byok', text: 'byok' });
+    assert.equal((await invoke('initialize-mixed', {})).success, true);
+    sent.length = 0;
+
+    await invoke('send-text-message', 'first');
+    await invoke('send-text-message', 'second');
+    await wait();
+    assert.equal(requests.length, 1, 'the second question waits');
+    requests[0].refuse();
+    await wait();
+    assert.deepEqual(asked(requests[1]), ['second'], 'the question that failed is not kept');
+    requests[1].answer('two');
+    await wait();
+
+    await invoke('send-text-message', 'third');
+    await invoke('send-text-message', 'fourth');
+    await wait();
+    assert.deepEqual(asked(requests[2]), ['second', 'two', 'third']);
+
+    // Ending the session cancels the answer in flight and drops what is waiting
+    await invoke('close-session');
+    sent.length = 0;
+    assert.equal(requests[2].signal.aborted, true);
+    requests[2].answer('too late');
+    await wait();
+    assert.equal(requests.length, 3);
+    assert.deepEqual(
+        sent.filter(args => ['new-response', 'update-response', 'save-conversation-turn'].includes(args[0])),
+        []
+    );
+    storage.setGroqApiKey('');
+});
+
 test('a mixed session that needs a key refuses to start without one', async () => {
     storage.setApiKey('');
     storage.setBackupKeys('gemini', []);

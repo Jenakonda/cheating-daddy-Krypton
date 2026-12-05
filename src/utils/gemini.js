@@ -72,6 +72,16 @@ function shareWithCli(userText, answer) {
 
 // Groq conversation history for context
 let groqConversationHistory = [];
+// One Groq answer at a time: two would share the history and take turns on the screen
+let groqTurns = Promise.resolve();
+let groqController = new AbortController();
+
+/** Ends what Groq is answering or still has to answer, for the end of a session. */
+function cancelGroq() {
+    groqController.abort();
+    groqController = new AbortController();
+    groqTurns = Promise.resolve();
+}
 
 // Conversation tracking variables
 let currentSessionId = null;
@@ -178,6 +188,7 @@ function initializeNewSession(profile = null, customPrompt = null) {
     answeringTypedQuestion = '';
     resetLiveTurn();
     groqRequestStartedForTurn = false;
+    cancelGroq();
     conversationHistory = [];
     screenAnalysisHistory = [];
     groqConversationHistory = [];
@@ -346,7 +357,15 @@ function addScreenTurnToGroq(screenAnswer) {
     }
 }
 
-async function sendToGroq(transcription) {
+/** Queues a question for Groq. `screenAnswer` is a screen answer given since the last question. */
+function sendToGroq(transcription, screenAnswer = '') {
+    const { signal } = groqController;
+    groqTurns = groqTurns
+        .then(() => (signal.aborted ? undefined : answerWithGroq(transcription, screenAnswer, signal)))
+        .catch(error => console.error('Error calling Groq API:', error));
+}
+
+async function answerWithGroq(transcription, screenAnswer, sessionSignal) {
     if (!hasGroqKey()) {
         console.log('No Groq API key configured, skipping Groq response');
         return;
@@ -366,20 +385,13 @@ async function sendToGroq(transcription) {
         transcription,
     });
 
-    groqConversationHistory.push({
-        role: 'user',
-        content: transcription.trim(),
-    });
-
-    if (groqConversationHistory.length > 20) {
-        groqConversationHistory = groqConversationHistory.slice(-20);
-    }
+    addScreenTurnToGroq(screenAnswer);
 
     // Excerpts from a large context folder go with this request only, so that the history stays small
     const question = transcription.trim();
     const messages = [
         { role: 'system', content: currentGroqPrompt || 'You are a helpful assistant.' },
-        ...groqConversationHistory.slice(0, -1),
+        ...groqConversationHistory.slice(-19),
         { role: 'user', content: withExcerpts(apiFolders.groq, question, question, GROQ_SEARCH_OPTIONS) },
     ];
 
@@ -395,7 +407,7 @@ async function sendToGroq(transcription) {
                     max_completion_tokens: GROQ_MAX_COMPLETION_TOKENS,
                     ...getGroqReasoningOptions(modelToUse, config.disableGroqThinking),
                 },
-                timeout.signal
+                AbortSignal.any([timeout.signal, sessionSignal])
             )
         );
 
@@ -424,6 +436,7 @@ async function sendToGroq(transcription) {
 
         while (true) {
             const { done, value } = await timeout.guard(reader.read());
+            if (sessionSignal.aborted) return;
             if (done) break;
             timeout.feed();
 
@@ -468,10 +481,9 @@ async function sendToGroq(transcription) {
         incrementCharUsage('groq', modelKey, inputChars + outputChars);
 
         if (cleanedResponse) {
-            groqConversationHistory.push({
-                role: 'assistant',
-                content: cleanedResponse,
-            });
+            // Only an answered question goes into the history
+            groqConversationHistory.push({ role: 'user', content: question }, { role: 'assistant', content: cleanedResponse });
+            groqConversationHistory = groqConversationHistory.slice(-20);
 
             saveConversationTurn(transcription, cleanedResponse);
             shareWithCli(transcription, cleanedResponse);
@@ -494,6 +506,7 @@ async function sendToGroq(transcription) {
         console.log(`Groq response completed (${modelToUse})`);
         sendToRenderer('update-status', 'Listening...');
     } catch (error) {
+        if (sessionSignal.aborted) return;
         console.error('Error calling Groq API:', error);
         logTransportEvent('groq.text.error', {
             error: error.message,
@@ -1545,8 +1558,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
         if (currentProviderMode === 'mixed' && !geminiSessionRef.current && mixedRoutes.voice === 'cli') {
             const screenAnswer = screenMemory.take();
             if (hasGroqKey()) {
-                addScreenTurnToGroq(screenAnswer);
-                sendToGroq(text.trim());
+                sendToGroq(text.trim(), screenAnswer);
                 return { success: true };
             }
             return sendTextToGeminiHttp(text.trim(), screenAnswer);
@@ -1560,8 +1572,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
             const screenAnswer = screenMemory.take();
             if (hasGroqKey()) {
                 groqRequestStartedForTurn = true;
-                addScreenTurnToGroq(screenAnswer);
-                sendToGroq(text.trim());
+                sendToGroq(text.trim(), screenAnswer);
             }
 
             // With a Groq key, Groq answers and saves the turn itself
@@ -1582,6 +1593,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
     ipcMain.handle('close-session', async event => {
         try {
             stopSystemAudio();
+            cancelGroq();
             audioCapturePaused = false;
             screenMemory.forget();
 

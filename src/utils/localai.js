@@ -15,6 +15,10 @@ const {
 } = require('./native-ai-runtime');
 const { WhisperSttEngine, VAD_MODES } = require('./whisper-stt');
 const { createSpeechQueue } = require('./speech-queue');
+const { createIdleTimeout } = require('./idle-timeout');
+
+// A slow computer can need minutes to read a long prompt before the first word
+const LOCAL_RESPONSE_TIMEOUT_MS = 5 * 60 * 1000;
 
 let llamaProcess = null;
 let llamaBaseUrl = null;
@@ -31,6 +35,8 @@ const speechQueue = createSpeechQueue(text => sendToLlama(text));
 let llamaTurns = Promise.resolve();
 let localGeneration = 0;
 let streamCounter = 0;
+// Cancels the request in flight when the session closes
+let sessionController = new AbortController();
 
 /** One request at a time: two answers at once would share the history and mix on the screen. */
 function inTurn(request) {
@@ -81,26 +87,40 @@ async function requestLlama(messages, onText) {
         throw new Error('Llama server is not running');
     }
 
-    const response = await fetch(`${llamaBaseUrl}/v1/chat/completions`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            model: 'local',
-            messages,
-            stream: true,
-            max_tokens: 2048,
-            chat_template_kwargs: {
-                enable_thinking: false,
-            },
-        }),
-    });
+    const timeout = createIdleTimeout('The local model did not answer in time', LOCAL_RESPONSE_TIMEOUT_MS);
+    const signal = AbortSignal.any([sessionController.signal, timeout.signal]);
+    try {
+        const response = await timeout.guard(
+            fetch(`${llamaBaseUrl}/v1/chat/completions`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                signal,
+                body: JSON.stringify({
+                    model: 'local',
+                    messages,
+                    stream: true,
+                    max_tokens: 2048,
+                    chat_template_kwargs: {
+                        enable_thinking: false,
+                    },
+                }),
+            })
+        );
 
-    if (!response.ok || !response.body) {
-        const errorText = await response.text();
-        throw new Error(`Llama server returned HTTP ${response.status}: ${errorText}`);
+        if (!response.ok || !response.body) {
+            const errorText = await response.text();
+            throw new Error(`Llama server returned HTTP ${response.status}: ${errorText}`);
+        }
+
+        return await timeout.guard(
+            readStreamingResponse(response, text => {
+                timeout.feed();
+                onText(text);
+            })
+        );
+    } finally {
+        timeout.stop();
     }
-
-    return readStreamingResponse(response, onText);
 }
 
 function sendToLlama(transcription) {
@@ -108,6 +128,7 @@ function sendToLlama(transcription) {
 }
 
 async function answerText(transcription) {
+    const generation = localGeneration;
     localConversationHistory.push({
         role: 'user',
         content: transcription.trim(),
@@ -126,6 +147,7 @@ async function answerText(transcription) {
             sendToRenderer(isFirst ? 'new-response' : 'update-response', text, stream);
             isFirst = false;
         });
+        if (generation !== localGeneration) return;
 
         if (fullText.trim()) {
             localConversationHistory.push({
@@ -138,6 +160,8 @@ async function answerText(transcription) {
         console.log('[LocalAI] Llama response completed');
         sendToRenderer('update-status', 'Listening...');
     } catch (error) {
+        // Cancelled with its session: there is nothing to report
+        if (generation !== localGeneration) return;
         console.error('[LocalAI] Llama error:', error);
         sendToRenderer('update-status', 'Local AI error: ' + error.message);
         throw error;
@@ -378,6 +402,8 @@ function closeLocalSession() {
     localConversationHistory = [];
     currentSystemPrompt = null;
     localGeneration += 1;
+    sessionController.abort();
+    sessionController = new AbortController();
     llamaTurns = Promise.resolve();
     speechQueue.clear();
 }
@@ -423,6 +449,8 @@ async function sendLocalImage(base64Data, prompt) {
 }
 
 async function answerImage(base64Data, prompt) {
+    const generation = localGeneration;
+    const closed = { success: false, error: 'The local session was closed' };
     const userMessage = {
         role: 'user',
         content: [
@@ -455,6 +483,7 @@ async function answerImage(base64Data, prompt) {
             sendToRenderer(isFirst ? 'new-response' : 'update-response', text, stream);
             isFirst = false;
         });
+        if (generation !== localGeneration) return closed;
 
         if (fullText.trim()) {
             localConversationHistory.push({ role: 'assistant', content: fullText.trim() });
@@ -464,6 +493,7 @@ async function answerImage(base64Data, prompt) {
         sendToRenderer('update-status', 'Listening...');
         return { success: true, text: fullText, model: llamaModel };
     } catch (error) {
+        if (generation !== localGeneration) return closed;
         console.error('[LocalAI] Image error:', error);
         sendToRenderer('update-status', 'Local AI image error: ' + error.message);
         return { success: false, error: error.message };

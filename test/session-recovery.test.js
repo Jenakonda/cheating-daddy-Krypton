@@ -99,6 +99,52 @@ test('the local model answers one request at a time, each in its own block', asy
     localai.closeLocalSession();
 });
 
+/** A server that accepts the request and never answers, until the request is cancelled. */
+const silentServer = signals => (url, options) =>
+    new Promise((_, reject) => {
+        signals.push(options.signal);
+        options.signal.addEventListener('abort', () => reject(options.signal.reason));
+    });
+
+test('closing the local session cancels the answer in flight without a message', async t => {
+    const signals = [];
+    t.mock.method(globalThis, 'fetch', silentServer(signals));
+    assert.equal(await localai.initializeLocalSession('model', 'tiny', 'interview', ''), true);
+    const pending = localai.sendLocalText('a question');
+    await tick();
+    sent.length = 0;
+
+    localai.closeLocalSession();
+    await pending;
+    assert.equal(signals[0].aborted, true);
+    assert.deepEqual(
+        sent.filter(args => args[0] === 'update-status' || args[0].endsWith('-response')),
+        []
+    );
+});
+
+test('a local model that never answers is given up on, and the next question is asked', async t => {
+    const signals = [];
+    t.mock.method(globalThis, 'fetch', silentServer(signals));
+    assert.equal(await localai.initializeLocalSession('model', 'tiny', 'interview', ''), true);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const settle = async () => {
+        for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+    };
+
+    const first = localai.sendLocalText('first');
+    const second = localai.sendLocalText('second');
+    await settle();
+    t.mock.timers.tick(5 * 60 * 1000);
+    await settle();
+    assert.deepEqual(await first, { success: false, error: 'The local model did not answer in time' });
+    assert.equal(signals.length, 2);
+
+    t.mock.timers.reset();
+    localai.closeLocalSession();
+    await second;
+});
+
 test('a CLI process that had to be restarted is told about the conversation again', async () => {
     const prompts = [];
     class Runner {
