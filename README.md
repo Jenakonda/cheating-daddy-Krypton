@@ -286,7 +286,9 @@ All shortcuts are global. To change one, click its field in **Settings** and pre
 | Previous / next response           | <kbd>Ctrl</kbd> + <kbd>[</kbd> / <kbd>]</kbd>                    |
 | Scroll response                    | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>↑</kbd> / <kbd>↓</kbd> |
 | Move overlay                       | <kbd>Ctrl</kbd> + <kbd>←↑↓→</kbd>                                |
-| Emergency erase & quit             | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd>                |
+| Hide & quit at once                | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd>                |
+
+**Hide & quit** closes the session and the app and deletes nothing. To remove your data, use **Delete all data** in Settings.
 
 <br />
 

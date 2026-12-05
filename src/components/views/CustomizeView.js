@@ -373,6 +373,7 @@ export class CustomizeView extends LitElement {
             { key: 'moveLeft', name: 'Move Window Left', description: 'Move the app window left' },
             { key: 'moveRight', name: 'Move Window Right', description: 'Move the app window right' },
             { key: 'toggleVisibility', name: 'Toggle Visibility', description: 'Show or hide the app window' },
+            { key: 'emergencyErase', name: 'Hide & Quit', description: 'Close the session and the app at once' },
             { key: 'toggleClickThrough', name: 'Toggle Click-through', description: 'Enable or disable click-through mode' },
             { key: 'toggleMute', name: 'Pause / Mute Audio', description: 'Pause or resume live audio capture' },
             { key: 'nextStep', name: 'Analyze Screen', description: 'Capture screenshot and analyze screen (or start session from Home)' },

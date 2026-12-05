@@ -427,6 +427,32 @@ test('deleting all data asks for a second click', { timeout: 120000 }, async () 
     }
 });
 
+test('every shortcut has a field in Settings, and the quit one can be changed there', { timeout: 120000 }, async () => {
+    const app = await startApp({ seed: { 'config.json': { configVersion: 1, onboarded: true, layout: 'normal' } } });
+    try {
+        await waitFor(() => app.evaluate(`!!(${APP} && ${APP}.shadowRoot.querySelector('main-view'))`), { label: 'the Home screen' });
+        await app.evaluate(`${APP}.navigate('customize')`);
+        const view = `${APP}.shadowRoot.querySelector('customize-view')`;
+        const field = `${view}.shadowRoot.querySelector('input[data-action="emergencyErase"]')`;
+        await waitFor(() => app.evaluate(`!!(${view} && ${field})`), { label: 'the quit shortcut' });
+
+        const fields = await app.evaluate(`[...${view}.shadowRoot.querySelectorAll('input[data-action]')].map(input => input.dataset.action)`);
+        const defaults = await app.evaluate(`Object.keys(cheatingDaddy.keybinds.getDefaultKeybinds())`);
+        assert.deepEqual(fields.sort(), defaults.sort());
+
+        await app.evaluate(`(() => {
+            const input = ${field};
+            input.focus();
+            input.dispatchEvent(new KeyboardEvent('keydown', { code: 'F9', key: 'F9', ctrlKey: true, altKey: true, bubbles: true }));
+        })()`);
+        await waitFor(async () => (await app.evaluate(`cheatingDaddy.storage.getKeybinds()`))?.emergencyErase === 'Ctrl+Alt+F9', {
+            label: 'the saved shortcut',
+        });
+    } finally {
+        await app.stop();
+    }
+});
+
 test('a session is started only once, and the shortcut is checked like the button', { timeout: 120000 }, async () => {
     const app = await startApp({
         seed: {

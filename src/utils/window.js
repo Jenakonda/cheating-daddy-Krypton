@@ -292,12 +292,13 @@ function updateGlobalShortcuts(keybinds, mainWindow, sendToRenderer, geminiSessi
         };
     }
 
-    // Register emergency erase shortcut
+    // Hide and quit at once. Nothing is deleted: that is "Delete all data" in Settings.
+    // The key keeps its old name, so that a combination saved earlier still applies.
     if (keybinds.emergencyErase) {
         results.emergencyErase = {
             accelerator: keybinds.emergencyErase,
             registered: registerGlobalShortcut(keybinds.emergencyErase, 'emergencyErase', () => {
-                console.log('Emergency Erase triggered!');
+                console.log('Emergency quit triggered');
                 if (mainWindow && !mainWindow.isDestroyed()) {
                     mainWindow.hide();
 
@@ -309,16 +310,14 @@ function updateGlobalShortcuts(keybinds, mainWindow, sendToRenderer, geminiSessi
                     try {
                         require('./localai').closeLocalSession();
                     } catch {
-                        // Ignore cleanup error during emergency erase
+                        // Ignore cleanup error: the app is quitting
                     }
 
                     try {
                         require('./cliai').closeCliSession();
                     } catch {
-                        // Ignore cleanup error during emergency erase
+                        // Ignore cleanup error: the app is quitting
                     }
-
-                    dispatchToMainWindow(mainWindow, sendToRenderer, 'clear-sensitive-data');
 
                     setTimeout(() => {
                         const { app } = require('electron');
