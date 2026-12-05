@@ -20,7 +20,7 @@ const DATA_CATEGORIES = [
         description: 'whisper.cpp and llama.cpp binaries. They are downloaded again when needed.',
         clearable: true,
     },
-    { id: 'logs', label: 'Logs', folder: 'logs', description: 'Diagnostic logs of CLI and speech activity.', clearable: true },
+    { id: 'logs', label: 'Logs', folder: 'logs', description: 'Diagnostic logs of sessions, with recognised speech and answers.', clearable: true },
     {
         id: 'cli-sessions',
         label: 'CLI session files',

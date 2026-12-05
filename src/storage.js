@@ -55,6 +55,8 @@ const DEFAULT_PREFERENCES = {
     selectedProfile: 'interview',
     customPresets: [],
     historyRetentionDays: 0,
+    // Logs hold what was said and answered, so they are written only on request
+    diagnosticLogsEnabled: false,
     speechVocabulary: '',
     selectedLanguage: 'auto',
     responseLanguage: 'auto',
@@ -735,8 +737,11 @@ function clearDataCategory(categoryId) {
     return clearDataCategoryOnDisk(getConfigDir(), categoryId);
 }
 
+/** Applies the retention period to saved sessions and diagnostic logs. Returns the number of sessions removed. */
 function pruneHistory() {
     const days = getPreferences().historyRetentionDays;
+    // A log is named after its session, like the session itself
+    pruneOldSessions(path.join(getConfigDir(), 'logs'), days);
     return pruneOldSessions(getHistoryDir(), days);
 }
 

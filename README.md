@@ -252,7 +252,7 @@ On Windows `npm run make` builds the installer and the portable ZIP. On Linux it
 | **Copy and export**      | Copy any answer or a single code block, or export a whole session from History as a Markdown file.                              |
 | **Multilingual**         | Auto-detect speech language; pick the response language (including Ukrainian).                                                  |
 | **Better recognition**   | Switch to the Large v3 Turbo model for non-English speech and add vocabulary hints for names and terms.                         |
-| **Data control**         | See what is stored and how big it is, clear it by category, and auto-delete old history after 7, 30 or 90 days.                 |
+| **Data control**         | See what is stored and how big it is, clear it by category, and auto-delete old history and logs after 7, 30 or 90 days.        |
 | **Keyboard-first**       | Global shortcuts you can rebind in Settings.                                                                                    |
 
 </details>
@@ -301,7 +301,7 @@ Preferences, credentials, session history, teleprompter scripts, downloaded bina
 | **Windows** | `%APPDATA%\cheating-daddy-config` |
 | **Linux**   | `~/.config/cheating-daddy-config` |
 
-API keys, including backup keys, are stored encrypted with your operating system (Windows DPAPI, Linux keyring) when it is available. Without it they can be read by anybody who can read your files, and the app warns beside the key fields. If a settings file is damaged, it is kept with `.damaged-<time>` added to its name and replaced with defaults; nothing else is deleted. History and diagnostic logs are **not** encrypted. The logs contain recognised speech and answers (for Gemini Live also the received messages with reply audio); clear them under **Settings → Data and storage**. Automatic deletion applies to history only. Nothing personal is ever committed to this repository. Local mode keeps transcription and the language model entirely on-device.
+API keys, including backup keys, are stored encrypted with your operating system (Windows DPAPI, Linux keyring) when it is available. Without it they can be read by anybody who can read your files, and the app warns beside the key fields. If a settings file is damaged, it is kept with `.damaged-<time>` added to its name and replaced with defaults; nothing else is deleted. History and diagnostic logs are **not** encrypted. Diagnostic logs are **off** unless you turn them on under **Settings → Data and storage**; they contain recognised speech and answers, without audio, and can be cleared there. Logs written by earlier versions stay until you clear them or automatic deletion, which applies to history and logs, removes them. Nothing personal is ever committed to this repository. Local mode keeps transcription and the language model entirely on-device.
 
 <br />
 

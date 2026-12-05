@@ -240,6 +240,7 @@ export class CustomizeView extends LitElement {
         clearStatusType: { type: String },
         _usage: { state: true },
         _retentionDays: { state: true },
+        _diagnosticLogs: { state: true },
         _confirmClearId: { state: true },
         _confirmDanger: { state: true },
         _dataNotice: { state: true },
@@ -272,6 +273,7 @@ export class CustomizeView extends LitElement {
         this.theme = 'dark';
         this._usage = [];
         this._retentionDays = 0;
+        this._diagnosticLogs = false;
         this._confirmClearId = null;
         this._dataNotice = '';
         this._recordingAction = null;
@@ -303,6 +305,7 @@ export class CustomizeView extends LitElement {
             this.customPrompt = prefs.customPrompt ?? '';
             this.theme = prefs.theme ?? 'dark';
             this._retentionDays = Number(prefs.historyRetentionDays) || 0;
+            this._diagnosticLogs = prefs.diagnosticLogsEnabled === true;
             if (keybinds) {
                 this.keybinds = { ...this.getDefaultKeybinds(), ...keybinds };
             }
@@ -594,6 +597,7 @@ export class CustomizeView extends LitElement {
                 fontSize: 15,
                 backgroundTransparency: 0.8,
                 googleSearchEnabled: false,
+                diagnosticLogsEnabled: false,
                 theme: 'dark',
             };
             for (const [key, value] of Object.entries(defaults)) {
@@ -616,6 +620,7 @@ export class CustomizeView extends LitElement {
             this.fontSize = defaults.fontSize;
             this.backgroundTransparency = defaults.backgroundTransparency;
             this.googleSearchEnabled = defaults.googleSearchEnabled;
+            this._diagnosticLogs = defaults.diagnosticLogsEnabled;
             this.customPrompt = defaults.customPrompt;
             this.theme = defaults.theme;
 
@@ -664,6 +669,12 @@ export class CustomizeView extends LitElement {
         await this._loadUsage();
     }
 
+    async _toggleDiagnosticLogs(enabled) {
+        this._diagnosticLogs = enabled;
+        await cheatingDaddy.storage.updatePreference('diagnosticLogsEnabled', enabled);
+        this._dataNotice = enabled ? 'Logs are written from the next session on' : 'No logs are written from the next session on';
+    }
+
     async _clearCategory(id) {
         if (this._confirmClearId !== id) {
             this._confirmClearId = id;
@@ -689,7 +700,7 @@ export class CustomizeView extends LitElement {
                 <div class="surface-subtitle">Everything is stored on this computer only. Settings and credentials are never touched here.</div>
                 <div class="form-grid">
                     <div class="form-group">
-                        <label class="form-label">Keep session history</label>
+                        <label class="form-label">Keep session history and logs</label>
                         <select class="control" .value=${String(this._retentionDays)} @change=${e => this._changeRetention(e.target.value)}>
                             ${retentionOptions.map(
                                 option =>
@@ -698,6 +709,16 @@ export class CustomizeView extends LitElement {
                                     </option>`
                             )}
                         </select>
+                    </div>
+                    <div class="toggle-row">
+                        <input
+                            type="checkbox"
+                            class="toggle-input"
+                            id="diagnostic-logs"
+                            .checked=${this._diagnosticLogs}
+                            @change=${e => this._toggleDiagnosticLogs(e.target.checked)}
+                        />
+                        <label class="toggle-label" for="diagnostic-logs">Write diagnostic logs (recognised speech and answers, not encrypted)</label>
                     </div>
                     ${this._usage.map(
                         item => html`

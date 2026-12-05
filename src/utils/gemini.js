@@ -771,7 +771,6 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
                 sendToRenderer('update-status', 'Live session connected');
             },
             onmessage: function (message) {
-                console.log('----------------', message);
                 logTransportEvent('gemini.live.message', message);
 
                 if (message.setupComplete) {

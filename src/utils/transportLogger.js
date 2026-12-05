@@ -1,13 +1,22 @@
 const fs = require('fs');
 const path = require('path');
-const { getConfigDir } = require('../storage');
+const { getConfigDir, getPreferences } = require('../storage');
 
 let logStream = null;
 let isFirstEvent = true;
 let currentLogPath = null;
 
+/** The reply audio is bulky and says nothing that the transcript beside it does not. */
+function withoutAudio(key, value) {
+    if (typeof value?.data === 'string' && String(value.mimeType).startsWith('audio/')) {
+        return { ...value, data: `[${value.data.length} characters of audio]` };
+    }
+    return value;
+}
+
 function startTransportLog(sessionId) {
     closeTransportLog();
+    if (getPreferences().diagnosticLogsEnabled !== true) return;
 
     const logsDirectory = path.join(getConfigDir(), 'logs');
     fs.mkdirSync(logsDirectory, { recursive: true });
@@ -36,7 +45,7 @@ function logTransportEvent(type, data) {
             data,
         };
         const prefix = isFirstEvent ? '' : ',\n';
-        logStream.write(prefix + JSON.stringify(event));
+        logStream.write(prefix + JSON.stringify(event, withoutAudio));
         isFirstEvent = false;
     } catch (error) {
         console.error('Failed to write transport log event:', error.message);
