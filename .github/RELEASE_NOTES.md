@@ -1,19 +1,32 @@
-## Cheating Daddy Krypton 0.16.2 — updated libraries
+## Cheating Daddy Krypton 0.16.3 — the quit shortcut no longer erases your data
+
+**Update if you use 0.16.2 or earlier:** there <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd> quits the app **and deletes all your data**.
 
 ### Changed
 
-- The Google library the app talks to Gemini with (`@google/genai`) is updated from 1.2.0 to 1.52.0. It brings in far fewer other packages: the app now ships 45 instead of 126.
-- `npm audit` reports no known vulnerabilities in what the app ships (before: 13, two of them critical). Whether any of them could be used against the app was not checked.
+- <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd> is now **Hide & Quit**: it hides the window, closes the session and the app and deletes nothing. The combination can be changed in **Settings**. To remove your data, use **Delete all data** there.
+- Diagnostic logs are **off** unless you turn them on under **Settings → Data and storage**, and no longer contain audio.
+- Automatic deletion applies to diagnostic logs as well as history. If you have it turned on, older logs are removed too.
+
+### Fixed
+
+- A setting, key or conversation that could not be saved is now reported, and **Delete all data** no longer reports success when it failed.
+- A settings, key or history file that cannot be read for the moment is left as it is instead of being overwritten.
+- A microphone or system sound recording that starts after the session has ended is released at once.
+- A request to the local model is cancelled when the session ends, and gives up after 5 minutes of silence.
+- Groq answers one question at a time.
+- Cancelling a CLI start works while the context folder is still being read.
+- Gemini Live: part of an old answer no longer appears at the start of the next session's first answer, and after a reconnect in the middle of an answer the next question reaches Groq again.
 
 ### Coming from an older version
 
-- [0.16.1](https://github.com/Jenakonda/cheating-daddy-Krypton/releases/tag/v0.16.1) fixed **Install** for the CLIs and the unpacking of Local mode downloads when the app was started from PowerShell 7.
+- Logs written by earlier versions stay until you clear them or automatic deletion removes them.
 - [0.16.0](https://github.com/Jenakonda/cheating-daddy-Krypton/releases/tag/v0.16.0) renamed the app to **Cheating Daddy Krypton**, added Linux and removed macOS. Your settings, keys and history stay as they are. On Windows the installer replaces the old `Cheating Daddy` shortcuts; a copy pinned to the taskbar has to be pinned again.
 
-Linux support is new and has been tried on Ubuntu 26.04 only. Some things differ there:
+Linux support is new and has been tried by hand on Ubuntu 26.04 only. Some things differ there:
 
 - Screen sharing and screenshots **do** show the window.
-- Global shortcuts work only while the app has the keyboard.
+- Global shortcuts, **Hide & Quit** among them, work only while the app has the keyboard.
 - Ubuntu 23.10 and newer block the sandbox an AppImage needs: use the `.deb`.
 
 ### Install
