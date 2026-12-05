@@ -391,11 +391,18 @@ function createCliSessionManager(deps = {}) {
 
     async function initializeCliSession(options = {}) {
         sendToRenderer('session-initializing', true);
+        // Cancelling clears initializationController, so the signal is kept here
+        let signal = null;
 
         try {
             closeCliSession();
             initializationController = new AbortController();
+            signal = initializationController.signal;
             const currentGen = generation;
+            const stopIfCancelled = () => {
+                if (!signal.aborted && generation === currentGen) return;
+                throw Object.assign(new Error('CLI initialization cancelled'), { name: 'AbortError' });
+            };
 
             const prefs = getPrefs() || {};
             const primaryProvider =
@@ -454,6 +461,8 @@ function createCliSessionManager(deps = {}) {
                 contextFolderEnabled && resolvedContextFolder && fs.existsSync(resolvedContextFolder)
                     ? await loadContextFolderFn(resolvedContextFolder)
                     : null;
+            // Reading a large folder takes a while
+            stopIfCancelled();
 
             // The CLI session searches the folder for each question, so the prompt may say so
             const folderContext =
@@ -518,15 +527,11 @@ function createCliSessionManager(deps = {}) {
                             noSpeechProb: meta?.noSpeechProb ?? null,
                         });
                     },
-                    signal: initializationController.signal,
+                    signal,
                 });
             }
 
-            if (initializationController.signal.aborted || generation !== currentGen) {
-                const abortErr = new Error('CLI initialization cancelled');
-                abortErr.name = 'AbortError';
-                throw abortErr;
-            }
+            stopIfCancelled();
 
             if (activeProvider === 'claude' && runners.claude) {
                 try {
@@ -606,7 +611,7 @@ function createCliSessionManager(deps = {}) {
             });
             return true;
         } catch (error) {
-            const wasCancelled = error.name === 'AbortError' || initializationController?.signal.aborted;
+            const wasCancelled = error.name === 'AbortError' || signal?.aborted;
             console.error('[CliAI] Initialization error:', error);
             closeCliSession();
             sendToRenderer('local-ai-download-progress', { active: false });

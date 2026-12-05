@@ -198,3 +198,37 @@ test('a CLI process that had to be restarted is told about the conversation agai
     assert.equal(prompts[3], 'fourth');
     manager.closeCliSession();
 });
+
+test('cancelling while the context folder is being read ends the start quietly', async () => {
+    const statuses = [];
+    const folder = path.join(home, 'slow-context');
+    fs.mkdirSync(folder, { recursive: true });
+    let finishReading = null;
+    let runners = 0;
+    const manager = createCliSessionManager({
+        getConfigDir: () => path.join(home, 'cli-cancel'),
+        getPreferences: () => ({}),
+        getDefaultContextDir: () => folder,
+        loadContextFolder: () => new Promise(resolve => (finishReading = () => resolve({ mode: 'empty' }))),
+        sendToRenderer: (channel, value) => channel === 'update-status' && statuses.push(value),
+        initializeNewSession: () => {},
+        logTransportEvent: () => {},
+        resolveCliBinary: () => ({ found: true, path: nativeFile }),
+        ClaudeCliRunner: class {
+            constructor() {
+                runners += 1;
+            }
+        },
+        whisperEngine: { start: async () => {}, stop: () => {}, processAudio: () => {} },
+    });
+
+    const starting = manager.initializeCliSession({});
+    await tick();
+    assert.equal(await manager.cancelCliInitialization(), true);
+    finishReading();
+
+    assert.equal(await starting, false);
+    assert.equal(statuses.at(-1), 'CLI initialization cancelled');
+    assert.equal(runners, 0);
+    assert.equal(fs.existsSync(path.join(home, 'cli-cancel', 'cli-sessions')), false);
+});
