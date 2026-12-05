@@ -4,13 +4,13 @@ const { GoogleGenAI } = require('@google/genai');
 const { buildTranscriptionHints, addTranscriptionHints } = require('./transcription-hints');
 const { BrowserWindow, ipcMain } = require('electron');
 const { getSystemPrompt } = require('./prompts');
-const { getProviderKeys, incrementCharUsage, getConfig, getDefaultContextDir, getPreferences } = require('../storage');
+const { getProviderKeys, getConfig, getDefaultContextDir, getPreferences } = require('../storage');
 const { isKeyError, createKeyRing } = require('./api-keys');
 const { normalizeMixedRoutes, resolveProvider, getMixedRequirements } = require('./routing');
 const { DEFAULT_INLINE_CHAR_LIMIT, loadContextFolder } = require('./context-folder');
-const { CONTEXT_SEARCH_TOOL, GROQ_SEARCH_OPTIONS, sanitizeApiContextLimit, withExcerpts, answerToolCall } = require('./api-context');
-const { createLineSplitter } = require('./sse');
-const { createIdleTimeout } = require('./idle-timeout');
+const { CONTEXT_SEARCH_TOOL, sanitizeApiContextLimit, withExcerpts, answerToolCall } = require('./api-context');
+const { createGroqChat } = require('./groq');
+const { createLiveTurn, formatSpeakerResults } = require('./live-turn');
 const { SCREEN_QUESTION, createScreenMemory, withScreenContext } = require('./screen-followup');
 const { SAMPLE_RATE: SYSTEM_AUDIO_RATE, createSystemAudioRecorder } = require('./system-audio');
 const {
@@ -70,22 +70,8 @@ function shareWithCli(userText, answer) {
     }
 }
 
-// Groq conversation history for context
-let groqConversationHistory = [];
-// One Groq answer at a time: two would share the history and take turns on the screen
-let groqTurns = Promise.resolve();
-let groqController = new AbortController();
-
-/** Ends what Groq is answering or still has to answer, for the end of a session. */
-function cancelGroq() {
-    groqController.abort();
-    groqController = new AbortController();
-    groqTurns = Promise.resolve();
-}
-
 // Conversation tracking variables
 let currentSessionId = null;
-let currentTranscription = '';
 let conversationHistory = [];
 let screenAnalysisHistory = [];
 let currentProfile = null;
@@ -93,38 +79,24 @@ let currentCustomPrompt = null;
 let isInitializingSession = false;
 let lastInitError = '';
 let lastInitKeyError = false;
-let liveStream = '';
-// A question typed into Gemini Live is not transcribed: it is kept here to be saved with its answer
-let typedQuestion = ''; // sent, the answer has not started
-let answeringTypedQuestion = ''; // the answer being received is for this one
-// Where the current Live turn stands
-let heardAtAnswerStart = 0; // length of the transcription when the answer began
-let answerInterrupted = false;
-let answerClosed = false; // saved on generationComplete, so the turnComplete that follows must not clear again
-// Instructions for Gemini requests over HTTP and for Groq, and the context folder as each API provider has it
+// Instructions for Gemini requests over HTTP, and the context folder as Gemini has it. Groq keeps its own.
 let currentSystemPrompt = null;
-let currentGroqPrompt = null;
-let apiFolders = { live: null, gemini: null, groq: null };
+let apiFolders = { live: null, gemini: null };
 
-function formatSpeakerResults(results) {
-    let text = '';
-    for (const result of results) {
-        if (result.transcript && result.speakerId) {
-            const speakerLabel = result.speakerId === 1 ? 'Interviewer' : 'Candidate';
-            text += `[${speakerLabel}]: ${result.transcript}\n`;
-        }
-    }
-    return text;
-}
-
-module.exports.formatSpeakerResults = formatSpeakerResults;
-
-let messageBuffer = '';
-let groqRequestStartedForTurn = false;
-
-const GROQ_MAX_COMPLETION_TOKENS = 16384;
-const GROQ_EMPTY_RESPONSE_MESSAGE =
-    'Groq reached the maximum completion-token limit before returning a final answer. Disable thinking in Home → AI responses and try again.';
+const liveTurn = createLiveTurn({ nextStreamId });
+const groqChat = createGroqChat({
+    keyRing,
+    send: sendToRenderer,
+    nextStreamId,
+    onAnswer: (question, answer) => {
+        saveConversationTurn(question, answer);
+        shareWithCli(question, answer);
+    },
+    onScreenAnswer: (prompt, answer, model) => {
+        saveScreenAnalysis(prompt, answer, model);
+        shareWithCli(`[Screen analysis] ${prompt}`, answer);
+    },
+});
 
 // Reconnection variables
 let isUserClosing = false;
@@ -156,42 +128,21 @@ function buildContextMessage() {
     return `Session reconnected. Here's the conversation so far:\n\n${contextLines.join('\n\n')}\n\nContinue from here.`;
 }
 
-function resetLiveTurn() {
-    heardAtAnswerStart = 0;
-    answerInterrupted = false;
-    answerClosed = false;
-}
-
-/** Saves the Live answer with its question. */
-function closeLiveAnswer() {
-    // An answer that was cut off leaves what was said after it began: that is the next question
-    const heard = answerInterrupted ? currentTranscription.slice(0, heardAtAnswerStart) : currentTranscription;
-    const next = answerInterrupted ? currentTranscription.slice(heardAtAnswerStart) : '';
-    const question = answeringTypedQuestion || heard.trim();
-    if (question && !hasGroqKey() && messageBuffer.trim() !== '') {
-        saveConversationTurn(question, messageBuffer);
-        shareWithCli(question, messageBuffer.trim());
-    }
-    currentTranscription = next;
-    answeringTypedQuestion = '';
-    messageBuffer = '';
-    heardAtAnswerStart = 0;
-    answerInterrupted = false;
+/** With a Groq key, Groq answers and saves the turn itself: what Live says is not used. */
+function saveLiveAnswer(question, answer) {
+    if (groqChat.hasKey()) return;
+    saveConversationTurn(question, answer);
+    shareWithCli(question, answer.trim());
 }
 
 // Conversation management functions
 function initializeNewSession(profile = null, customPrompt = null) {
     currentSessionId = Date.now().toString();
     startTransportLog(currentSessionId);
-    currentTranscription = '';
-    typedQuestion = '';
-    answeringTypedQuestion = '';
-    resetLiveTurn();
-    groqRequestStartedForTurn = false;
-    cancelGroq();
+    liveTurn.startSession();
+    groqChat.startSession();
     conversationHistory = [];
     screenAnalysisHistory = [];
-    groqConversationHistory = [];
     screenMemory.forget();
     currentProfile = profile;
     currentCustomPrompt = customPrompt;
@@ -271,374 +222,10 @@ function getEnabledTools() {
     return tools;
 }
 
-// helper to check if groq has been configured
-function hasGroqKey() {
-    return getProviderKeys('groq').length > 0;
-}
-
-/** Calls Groq, moving to a backup key when one is rate-limited or rejected. */
-async function requestGroq(body, signal) {
-    try {
-        return await keyRing.run(
-            'groq',
-            getProviderKeys('groq'),
-            async key => {
-                const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-                    method: 'POST',
-                    headers: {
-                        Authorization: `Bearer ${key}`,
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify(body),
-                    signal,
-                });
-                if ([401, 403, 429].includes(response.status)) {
-                    throw Object.assign(new Error(`Groq error: ${response.status}`), { status: response.status, response });
-                }
-                return response;
-            },
-            index => sendToRenderer('update-status', `Switching to Groq key ${index + 1}...`)
-        );
-    } catch (error) {
-        // Every key was refused: the caller reports the last response like any other HTTP error
-        if (error.response) return error.response;
-        throw error;
-    }
-}
-
 function sendFinalTranscriptionToGroq() {
-    if (!hasGroqKey() || groqRequestStartedForTurn) {
-        return;
-    }
-
-    const transcription = currentTranscription.trim();
-    if (transcription === '') {
-        return;
-    }
-
-    groqRequestStartedForTurn = true;
-    sendToGroq(transcription);
-}
-
-function stripThinkingTags(text) {
-    const trimmedStart = text.trimStart();
-    if ('<think>'.startsWith(trimmedStart)) {
-        return '';
-    }
-
-    return text.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, '').trim();
-}
-
-function getGroqReasoningOptions(model, disableThinking) {
-    if (model.includes('qwen3')) {
-        const options = {
-            reasoning_format: 'hidden',
-        };
-
-        if (disableThinking) {
-            options.reasoning_effort = 'none';
-        }
-
-        return options;
-    }
-
-    if (model.startsWith('openai/gpt-oss-')) {
-        return {
-            include_reasoning: false,
-        };
-    }
-
-    return {};
-}
-
-function addScreenTurnToGroq(screenAnswer) {
-    if (screenAnswer) {
-        groqConversationHistory.push({ role: 'user', content: SCREEN_QUESTION }, { role: 'assistant', content: screenAnswer });
-    }
-}
-
-/** Queues a question for Groq. `screenAnswer` is a screen answer given since the last question. */
-function sendToGroq(transcription, screenAnswer = '') {
-    const { signal } = groqController;
-    groqTurns = groqTurns
-        .then(() => (signal.aborted ? undefined : answerWithGroq(transcription, screenAnswer, signal)))
-        .catch(error => console.error('Error calling Groq API:', error));
-}
-
-async function answerWithGroq(transcription, screenAnswer, sessionSignal) {
-    if (!hasGroqKey()) {
-        console.log('No Groq API key configured, skipping Groq response');
-        return;
-    }
-
-    if (!transcription || transcription.trim() === '') {
-        console.log('Empty transcription, skipping Groq');
-        return;
-    }
-
-    const config = getConfig();
-    const modelToUse = config.groqModel;
-
-    console.log(`Sending to Groq (${modelToUse}):`, transcription.substring(0, 100) + '...');
-    logTransportEvent('groq.text.request', {
-        model: modelToUse,
-        transcription,
-    });
-
-    addScreenTurnToGroq(screenAnswer);
-
-    // Excerpts from a large context folder go with this request only, so that the history stays small
-    const question = transcription.trim();
-    const messages = [
-        { role: 'system', content: currentGroqPrompt || 'You are a helpful assistant.' },
-        ...groqConversationHistory.slice(-19),
-        { role: 'user', content: withExcerpts(apiFolders.groq, question, question, GROQ_SEARCH_OPTIONS) },
-    ];
-
-    const timeout = createIdleTimeout('Groq did not answer in time');
-    try {
-        const response = await timeout.guard(
-            requestGroq(
-                {
-                    model: modelToUse,
-                    messages,
-                    stream: true,
-                    temperature: 0.7,
-                    max_completion_tokens: GROQ_MAX_COMPLETION_TOKENS,
-                    ...getGroqReasoningOptions(modelToUse, config.disableGroqThinking),
-                },
-                AbortSignal.any([timeout.signal, sessionSignal])
-            )
-        );
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            console.error('Groq API error:', response.status, errorText);
-            logTransportEvent('groq.text.http_error', {
-                status: response.status,
-                body: errorText,
-            });
-            sendToRenderer('update-status', `Groq error: ${response.status}`);
-            return;
-        }
-
-        logTransportEvent('groq.text.http_response', {
-            status: response.status,
-        });
-
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        const splitLines = createLineSplitter();
-        let fullText = '';
-        let isFirst = true;
-        let finishReason = null;
-        const stream = nextStreamId('groq');
-
-        while (true) {
-            const { done, value } = await timeout.guard(reader.read());
-            if (sessionSignal.aborted) return;
-            if (done) break;
-            timeout.feed();
-
-            const chunk = decoder.decode(value, { stream: true });
-            logTransportEvent('groq.text.stream_chunk', { chunk });
-            const lines = splitLines(chunk);
-
-            for (const line of lines) {
-                if (line.startsWith('data: ')) {
-                    const data = line.slice(6);
-                    if (data === '[DONE]') continue;
-
-                    try {
-                        const json = JSON.parse(data);
-                        logTransportEvent('groq.text.stream_event', json);
-                        finishReason = json.choices?.[0]?.finish_reason || finishReason;
-                        const token = json.choices?.[0]?.delta?.content || '';
-                        if (token) {
-                            fullText += token;
-                            const displayText = stripThinkingTags(fullText);
-                            if (displayText) {
-                                sendToRenderer(isFirst ? 'new-response' : 'update-response', displayText, stream);
-                                isFirst = false;
-                            }
-                        }
-                    } catch (parseError) {
-                        logTransportEvent('groq.text.stream_parse_error', {
-                            data,
-                            error: parseError.message,
-                        });
-                    }
-                }
-            }
-        }
-
-        const cleanedResponse = stripThinkingTags(fullText);
-        const modelKey = modelToUse.split('/').pop();
-
-        const inputChars = messages.reduce((sum, msg) => sum + (msg.content || '').length, 0);
-        const outputChars = cleanedResponse.length;
-
-        incrementCharUsage('groq', modelKey, inputChars + outputChars);
-
-        if (cleanedResponse) {
-            // Only an answered question goes into the history
-            groqConversationHistory.push({ role: 'user', content: question }, { role: 'assistant', content: cleanedResponse });
-            groqConversationHistory = groqConversationHistory.slice(-20);
-
-            saveConversationTurn(transcription, cleanedResponse);
-            shareWithCli(transcription, cleanedResponse);
-        } else {
-            console.warn(`Groq returned no final answer (${modelToUse})`);
-            logTransportEvent('groq.text.empty_response', {
-                model: modelToUse,
-                fullText,
-                finishReason,
-            });
-            sendToRenderer('new-response', GROQ_EMPTY_RESPONSE_MESSAGE);
-            sendToRenderer('update-status', 'Groq reached the completion-token limit');
-            return;
-        }
-
-        logTransportEvent('groq.text.completed', {
-            model: modelToUse,
-            response: cleanedResponse,
-        });
-        console.log(`Groq response completed (${modelToUse})`);
-        sendToRenderer('update-status', 'Listening...');
-    } catch (error) {
-        if (sessionSignal.aborted) return;
-        console.error('Error calling Groq API:', error);
-        logTransportEvent('groq.text.error', {
-            error: error.message,
-            stack: error.stack,
-        });
-        sendToRenderer('update-status', 'Groq error: ' + error.message);
-    } finally {
-        timeout.stop();
-    }
-}
-
-async function sendImageToGroq(base64Data, prompt) {
-    const config = getConfig();
-    const model = config.groqImageModel;
-
-    logTransportEvent('groq.image.request', {
-        model,
-        prompt,
-        imageBytes: Buffer.byteLength(base64Data, 'base64'),
-    });
-
-    const timeout = createIdleTimeout('Groq did not answer in time');
-    try {
-        const response = await timeout.guard(
-            requestGroq(
-                {
-                    model,
-                    messages: [
-                        { role: 'system', content: currentGroqPrompt || 'You are a helpful assistant.' },
-                        {
-                            role: 'user',
-                            content: [
-                                { type: 'text', text: prompt },
-                                { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${base64Data}` } },
-                            ],
-                        },
-                    ],
-                    stream: true,
-                    temperature: 0.7,
-                    max_completion_tokens: GROQ_MAX_COMPLETION_TOKENS,
-                    ...getGroqReasoningOptions(model, config.disableGroqThinking),
-                },
-                timeout.signal
-            )
-        );
-
-        if (!response.ok) {
-            const errorText = await response.text();
-            console.error('Groq image API error:', response.status, errorText);
-            logTransportEvent('groq.image.http_error', {
-                status: response.status,
-                body: errorText,
-            });
-            return { success: false, error: `Groq error: ${response.status}` };
-        }
-
-        logTransportEvent('groq.image.http_response', {
-            status: response.status,
-        });
-
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        const splitLines = createLineSplitter();
-        let fullText = '';
-        let isFirst = true;
-        let finishReason = null;
-        const stream = nextStreamId('groq-image');
-
-        while (true) {
-            const { done, value } = await timeout.guard(reader.read());
-            if (done) break;
-            timeout.feed();
-
-            const chunk = decoder.decode(value, { stream: true });
-            logTransportEvent('groq.image.stream_chunk', { chunk });
-            const lines = splitLines(chunk);
-
-            for (const line of lines) {
-                if (!line.startsWith('data: ')) continue;
-
-                const data = line.slice(6);
-                if (data === '[DONE]') continue;
-
-                try {
-                    const json = JSON.parse(data);
-                    logTransportEvent('groq.image.stream_event', json);
-                    finishReason = json.choices?.[0]?.finish_reason || finishReason;
-                    const token = json.choices?.[0]?.delta?.content || '';
-                    if (!token) continue;
-
-                    fullText += token;
-                    const displayText = stripThinkingTags(fullText);
-                    if (displayText) {
-                        sendToRenderer(isFirst ? 'new-response' : 'update-response', displayText, stream);
-                        isFirst = false;
-                    }
-                } catch (parseError) {
-                    logTransportEvent('groq.image.stream_parse_error', {
-                        data,
-                        error: parseError.message,
-                    });
-                }
-            }
-        }
-
-        const cleanedResponse = stripThinkingTags(fullText);
-        if (!cleanedResponse) {
-            logTransportEvent('groq.image.empty_response', {
-                model,
-                fullText,
-                finishReason,
-            });
-            return { success: false, error: GROQ_EMPTY_RESPONSE_MESSAGE };
-        }
-
-        saveScreenAnalysis(prompt, cleanedResponse, model);
-        shareWithCli(`[Screen analysis] ${prompt}`, cleanedResponse);
-        logTransportEvent('groq.image.completed', {
-            model,
-            response: cleanedResponse,
-        });
-        return { success: true, text: cleanedResponse, model };
-    } catch (error) {
-        console.error('Error calling Groq image API:', error);
-        logTransportEvent('groq.image.error', {
-            error: error.message,
-            stack: error.stack,
-        });
-        return { success: false, error: error.message };
-    } finally {
-        timeout.stop();
-    }
+    if (!groqChat.hasKey()) return;
+    const question = liveTurn.takeQuestion();
+    if (question) groqChat.ask(question);
 }
 
 /**
@@ -658,8 +245,8 @@ async function buildApiSetup(profile, customPrompt, { allowSearchTool = true } =
     const gemini = await load(sanitizeApiContextLimit(prefs.apiContextLimit));
     const groq = await load(DEFAULT_INLINE_CHAR_LIMIT);
     // With a Groq key, Groq answers and Live only transcribes: a large folder there would cost quota for nothing
-    const live = hasGroqKey() ? groq : gemini;
-    const searchTool = allowSearchTool && !hasGroqKey() && live?.mode === 'rag';
+    const live = groqChat.hasKey() ? groq : gemini;
+    const searchTool = allowSearchTool && !groqChat.hasKey() && live?.mode === 'rag';
 
     const build = (search, folder, notes) => getSystemPrompt(profile, customPrompt, search, responseLanguage, folder && { ...folder, ...notes });
     return {
@@ -675,8 +262,8 @@ async function buildApiSetup(profile, customPrompt, { allowSearchTool = true } =
 
 function useApiSetup(setup) {
     currentSystemPrompt = setup.prompts.gemini;
-    currentGroqPrompt = setup.prompts.groq;
-    apiFolders = setup.folders;
+    apiFolders = { live: setup.folders.live, gemini: setup.folders.gemini };
+    groqChat.useSetup(setup.prompts.groq, setup.folders.groq);
 }
 
 /** Live waits for these: every call gets a response, found or not. */
@@ -793,57 +380,30 @@ async function initializeGeminiSession(apiKey, customPrompt = '', profile = 'int
 
                 // Handle input transcription (what was spoken)
                 if (message.serverContent?.inputTranscription?.results) {
-                    currentTranscription += formatSpeakerResults(message.serverContent.inputTranscription.results);
+                    liveTurn.addSpeakers(message.serverContent.inputTranscription.results);
                 } else if (message.serverContent?.inputTranscription?.text) {
-                    const text = message.serverContent.inputTranscription.text;
-                    if (text.trim() !== '') {
-                        currentTranscription += text;
-                        // Speech after typing: the next answer is for what was said
-                        typedQuestion = '';
-                    }
+                    liveTurn.addSpeech(message.serverContent.inputTranscription.text);
                 }
 
                 if (message.serverContent?.inputTranscription) {
                     sendFinalTranscriptionToGroq();
                 }
 
-                if (!hasGroqKey() && message.serverContent?.outputTranscription?.text) {
-                    const isFirstChunk = messageBuffer === '';
-                    if (isFirstChunk) {
-                        liveStream = nextStreamId('live');
-                        heardAtAnswerStart = currentTranscription.length;
-                        // Only an answer that starts now can be for the typed question: an earlier one may still be ending
-                        answeringTypedQuestion = typedQuestion;
-                        typedQuestion = '';
-                    }
-                    messageBuffer += message.serverContent.outputTranscription.text;
-                    sendToRenderer(isFirstChunk ? 'new-response' : 'update-response', messageBuffer, liveStream);
+                if (!groqChat.hasKey() && message.serverContent?.outputTranscription?.text) {
+                    const { text, isFirst, stream } = liveTurn.addAnswer(message.serverContent.outputTranscription.text);
+                    sendToRenderer(isFirst ? 'new-response' : 'update-response', text, stream);
                 }
 
                 if (message.serverContent?.interrupted) {
-                    answerInterrupted = true;
+                    liveTurn.interrupt();
                 }
 
                 if (message.serverContent?.generationComplete) {
-                    closeLiveAnswer();
-                    answerClosed = true;
+                    liveTurn.completeGeneration(saveLiveAnswer);
                 }
 
-                // Not every model sends generationComplete, so turnComplete saves the turn too
                 if (message.serverContent?.turnComplete) {
-                    // After generationComplete, what has been heard since belongs to the next question
-                    const heardNext = answerClosed && currentTranscription.trim() !== '';
-                    if (answerClosed) {
-                        // Words of the finished answer that came late are not the start of the next one
-                        messageBuffer = '';
-                        typedQuestion = answeringTypedQuestion || typedQuestion;
-                        answeringTypedQuestion = '';
-                    } else {
-                        closeLiveAnswer();
-                    }
-                    answerClosed = false;
-                    groqRequestStartedForTurn = false;
-                    if (heardNext) sendFinalTranscriptionToGroq();
+                    if (liveTurn.completeTurn(saveLiveAnswer)) sendFinalTranscriptionToGroq();
                     sendToRenderer('update-status', 'Listening...');
                 }
             },
@@ -977,12 +537,8 @@ async function attemptReconnect() {
     console.log(`Reconnection attempt ${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS}`);
 
     // Clear stale buffers
-    messageBuffer = '';
-    currentTranscription = '';
-    typedQuestion = '';
-    answeringTypedQuestion = '';
-    resetLiveTurn();
-    // Don't reset groqConversationHistory to preserve context across reconnects
+    liveTurn.reconnect();
+    // The history of Groq is kept, so that the context survives a reconnect
 
     sendToRenderer('update-status', `Reconnecting... (${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS})`);
 
@@ -1213,7 +769,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
         if (needs.live && !hasGemini) {
             return { success: false, error: 'Voice over the API needs a Gemini API key.' };
         }
-        if (needs.apiKey && !hasGemini && !hasGroqKey()) {
+        if (needs.apiKey && !hasGemini && !groqChat.hasKey()) {
             return { success: false, error: 'Add a Gemini or Groq API key for the tasks that use the API.' };
         }
 
@@ -1516,7 +1072,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
             if (providerFor('screen') === 'cli') {
                 result = await getCliAi().sendCliImage(data, prompt);
             } else {
-                result = hasGroqKey() ? await sendImageToGroq(data, prompt) : await sendImageToGeminiHttp(data, prompt);
+                result = groqChat.hasKey() ? await groqChat.askAboutImage(data, prompt) : await sendImageToGeminiHttp(data, prompt);
             }
             if (result.success && providerFor('text') === 'byok') {
                 screenMemory.remember(result.text);
@@ -1556,8 +1112,8 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
         // Mixed mode with voice on the CLI has no Live connection to type into
         if (currentProviderMode === 'mixed' && !geminiSessionRef.current && mixedRoutes.voice === 'cli') {
             const screenAnswer = screenMemory.take();
-            if (hasGroqKey()) {
-                sendToGroq(text.trim(), screenAnswer);
+            if (groqChat.hasKey()) {
+                groqChat.ask(text.trim(), screenAnswer);
                 return { success: true };
             }
             return sendTextToGeminiHttp(text.trim(), screenAnswer);
@@ -1569,22 +1125,22 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
             console.log('Sending text message:', text);
 
             const screenAnswer = screenMemory.take();
-            if (hasGroqKey()) {
-                groqRequestStartedForTurn = true;
-                sendToGroq(text.trim(), screenAnswer);
+            if (groqChat.hasKey()) {
+                liveTurn.markSent();
+                groqChat.ask(text.trim(), screenAnswer);
             }
 
             // With a Groq key, Groq answers and saves the turn itself
-            typedQuestion = hasGroqKey() ? '' : text.trim();
+            liveTurn.setTypedQuestion(groqChat.hasKey() ? '' : text.trim());
             const message = withScreenContext(text.trim(), screenAnswer);
             // With a Groq key the Live answer is not shown, so it needs no excerpts
             await geminiSessionRef.current.sendRealtimeInput({
-                text: hasGroqKey() ? message : withExcerpts(apiFolders.live, text.trim(), message),
+                text: groqChat.hasKey() ? message : withExcerpts(apiFolders.live, text.trim(), message),
             });
             return { success: true };
         } catch (error) {
             console.error('Error sending text:', error);
-            typedQuestion = '';
+            liveTurn.setTypedQuestion('');
             return { success: false, error: error.message };
         }
     });
@@ -1592,7 +1148,7 @@ function setupGeminiIpcHandlers(geminiSessionRef) {
     ipcMain.handle('close-session', async event => {
         try {
             stopSystemAudio();
-            cancelGroq();
+            groqChat.cancel();
             audioCapturePaused = false;
             screenMemory.forget();
 
