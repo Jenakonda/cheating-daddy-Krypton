@@ -1,17 +1,14 @@
-## Cheating Daddy Krypton 0.16.1 — PowerShell 7 fixes
+## Cheating Daddy Krypton 0.16.2 — updated libraries
 
-### Fixed
+### Changed
 
-On Windows, when the app was started from **PowerShell 7** (for example with `npm start`), the Windows PowerShell it uses picked up modules it cannot run:
+- The Google library the app talks to Gemini with (`@google/genai`) is updated from 1.2.0 to 1.52.0. It brings in far fewer other packages: the app now ships 45 instead of 126.
+- `npm audit` reports no known vulnerabilities in what the app ships (before: 13, two of them critical). Whether any of them could be used against the app was not checked.
 
-- the window of **Install** for the Claude and Antigravity CLIs did not find `Get-FileHash`, which their install scripts use;
-- a download that could not be unpacked was treated as unpacked.
+### Coming from an older version
 
-The app now starts Windows PowerShell with its own modules only, and reports an unpacking that fails.
-
-### Coming from 0.15.0 or earlier
-
-[0.16.0](https://github.com/Jenakonda/cheating-daddy-Krypton/releases/tag/v0.16.0) renamed the app to **Cheating Daddy Krypton**, added Linux and removed macOS. Your settings, keys and history stay as they are. On Windows the installer replaces the old `Cheating Daddy` shortcuts; a copy pinned to the taskbar has to be pinned again.
+- [0.16.1](https://github.com/Jenakonda/cheating-daddy-Krypton/releases/tag/v0.16.1) fixed **Install** for the CLIs and the unpacking of Local mode downloads when the app was started from PowerShell 7.
+- [0.16.0](https://github.com/Jenakonda/cheating-daddy-Krypton/releases/tag/v0.16.0) renamed the app to **Cheating Daddy Krypton**, added Linux and removed macOS. Your settings, keys and history stay as they are. On Windows the installer replaces the old `Cheating Daddy` shortcuts; a copy pinned to the taskbar has to be pinned again.
 
 Linux support is new and has been tried on Ubuntu 26.04 only. Some things differ there:
 

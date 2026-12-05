@@ -35,9 +35,9 @@ function withHints(message, hints) {
 }
 
 /**
- * Adds the hints to the Live connections of a GoogleGenAI client. @google/genai 1.2.0 drops every field of
- * inputAudioTranscription, and the versions that keep them need a newer Node than this Electron has, so the
- * fields are added to the setup message on its way to the socket. Returns false if the SDK cannot be hooked.
+ * Adds the hints to the Live connections of a GoogleGenAI client. @google/genai does not send them for the Gemini
+ * API (1.2.0 dropped them, 1.52.0 refuses languageCodes), so the fields are added to the setup message on its way
+ * to the socket. Returns false if the SDK cannot be hooked.
  */
 function addTranscriptionHints(client, hints) {
     const factory = client?.live?.webSocketFactory;
