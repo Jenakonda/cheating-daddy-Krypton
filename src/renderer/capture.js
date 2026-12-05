@@ -89,14 +89,20 @@ async function startCapture(screenshotIntervalSeconds = 5, imageQuality = 'mediu
         }
 
         if (systemAudio) {
-            systemAudioPipeline = fromRecorder
-                ? await startSystemRecorder()
-                : startPcmPipeline(mediaStream, 'send-audio-content', 'System audio capture');
+            const pipeline = fromRecorder ? await startSystemRecorder() : startPcmPipeline(mediaStream, 'send-audio-content', 'System audio capture');
+            // The session can end while the recorder is starting, and stopCapture had nothing to close yet
+            if (stopCount !== stopsAtStart) {
+                pipeline?.close();
+                return;
+            }
+            systemAudioPipeline = pipeline;
         }
 
         if (capturesMicrophone(audioMode)) {
-            await startMicrophone();
+            await startMicrophone(stopsAtStart);
         }
+
+        if (stopCount !== stopsAtStart) return;
 
         console.log('Capture started:', {
             audioMode,
@@ -132,9 +138,15 @@ async function startSystemRecorder() {
 }
 
 /** A session goes on without the microphone when it cannot be opened. */
-async function startMicrophone() {
+async function startMicrophone(stopsAtStart) {
     try {
-        micMediaStream = await navigator.mediaDevices.getUserMedia(microphoneConstraints(SAMPLE_RATE));
+        const stream = await navigator.mediaDevices.getUserMedia(microphoneConstraints(SAMPLE_RATE));
+        // Opened after the session had ended: release it at once
+        if (stopCount !== stopsAtStart) {
+            stream.getTracks().forEach(track => track.stop());
+            return;
+        }
+        micMediaStream = stream;
         micPipeline = startPcmPipeline(micMediaStream, 'send-mic-audio-content', 'Microphone capture');
     } catch (error) {
         console.warn('Failed to get microphone access:', error);

@@ -94,6 +94,8 @@ const FAKE_DEVICES = `(() => {
     };
     navigator.mediaDevices.getUserMedia = async () => {
         log.mic += 1;
+        // A test can keep the microphone from opening until it calls releaseMic
+        if (log.holdMic) await new Promise(resolve => (log.releaseMic = resolve));
         if (log.failMic) throw new Error('no microphone');
         return stream([audioTrack()]);
     };
@@ -120,6 +122,11 @@ const state = app =>
 
 async function stopAndCheck(app) {
     await app.evaluate('cheatingDaddy.stopCapture()');
+    await checkReleased(app);
+}
+
+/** Nothing is open and no sound is sent. */
+async function checkReleased(app) {
     const before = await state(app);
     await sleep(600);
     const after = await state(app);
@@ -206,6 +213,22 @@ test('a refused screen is reported, and on Linux the sound goes on', { timeout: 
             assert.deepEqual([got.display, got.mic], [[true], 0]);
         }
         await stopAndCheck(app);
+    } finally {
+        await app.stop();
+    }
+});
+
+test('a microphone that opens after the session has ended is released', { timeout: 120000 }, async () => {
+    const app = await openApp();
+    try {
+        await app.evaluate(`__capture.holdMic = true; cheatingDaddy.storage.updatePreference('audioMode', 'mic_only')`);
+        // Not awaited: the start is still waiting for the microphone when the session ends
+        await app.evaluate(`void cheatingDaddy.startCapture('5', 'medium')`);
+        await waitFor(() => app.evaluate('!!__capture.releaseMic'), { label: 'the request for the microphone', timeoutMs: 20000 });
+        await app.evaluate('cheatingDaddy.stopCapture()');
+        await app.evaluate('__capture.releaseMic()');
+        await sleep(600);
+        await checkReleased(app);
     } finally {
         await app.stop();
     }
